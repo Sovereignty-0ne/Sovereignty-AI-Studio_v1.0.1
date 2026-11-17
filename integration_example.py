@@ -121,13 +121,15 @@ async def initialize_with_fixers():
 
     # Initialize model fixer
     model_fixer = ModelFixer()
-    model_fixer.register_fallback("claude", "gpt-4")
+    # This records a candidate only; the Gate must separately authorize any
+    # cross-provider dispatch before the candidate can be used.
+    model_fixer.register_fallback("claude-opus", "devassist420")
 
     # Fix model selection
     try:
         model = model_fixer.fix_model_selection(
-            "claude-3-opus",
-            available_models=["gpt-4", "gpt-3.5-turbo"],
+            "claude-opus",
+            available_models=["devassist420"],
         )
         log.info("Selected model: %s", model)
     except AIModelError as e:
@@ -192,19 +194,52 @@ async def setup_health_monitoring():
 
 
 # Example 6: Using AI model watcher
-async def setup_ai_model_watcher(bus):
+async def setup_ai_model_watcher(bus, network_authorizer=None):
     """
     Example AI model watcher setup.
     """
     from fixers import ModelFixer
 
     model_fixer = ModelFixer()
-    watcher = AIModelWatcher(bus, model_fixer)
+    from ai_core.providers.devassist420_model import DevAssist420ModelAdapter
+
+    # DevAssist420 is the model; Sovereignty AI is its provider lane.
+    provider_adapters = {
+        "sovereignty_ai": DevAssist420ModelAdapter(),
+    }
+
+    # External adapters are injected only when the Gate supplies an
+    # authorization callback for model-catalog network access.
+    if network_authorizer is not None:
+        from backend.app.services.providers.anthropic_provider import AnthropicProvider
+        from backend.app.services.providers.openai_provider import OpenAIProvider
+        from backend.app.services.providers.xai_provider import XAIProvider
+
+        for provider_id, provider_type in (
+            ("xai", XAIProvider),
+            ("anthropic", AnthropicProvider),
+            ("openai", OpenAIProvider),
+        ):
+            try:
+                provider_adapters[provider_id] = provider_type()
+            except ValueError:
+                log.info("Provider lane not configured; omitted: %s", provider_id)
+
+    watcher = AIModelWatcher(
+        bus,
+        model_fixer,
+        provider_adapters=provider_adapters,
+        network_authorizer=network_authorizer,
+    )
 
     await watcher.start()
 
-    # Watcher now monitors all AI events...
-    # Get statistics
+    # Select from the providers' current advertised catalogs.
+    # The route contains the exact provider and model ID; no version is guessed.
+    route = await watcher.select_route_async({"use_judge": False})
+    log.info("Selected provider/model: %s", route)
+
+    # Get observed provider/model and catalog statistics.
     stats = watcher.status()
     log.info("AI model stats: %s", stats)
 

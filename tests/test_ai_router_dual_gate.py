@@ -52,7 +52,10 @@ class ModelBackend:
 class Provider:
     def __init__(self, result=None, error=None, name="xai"):
         self.name = name
-        self.result = result or {"text": "Rayleigh scattering explains the blue sky."}
+        self.result = result or {
+            "text": "Rayleigh scattering explains the blue sky.",
+            "model": "fixture-grok-model",
+        }
         self.error = error
         self.calls = 0
 
@@ -178,6 +181,10 @@ def test_composed_pass_and_dual_gate_release_record_receipt():
     result = run_chat(router)
     expected = "sha3-512:" + hashlib.sha3_512(result["text"].encode()).hexdigest()
     assert result["text"] == "Rayleigh scattering explains the blue sky."
+    assert result["provider_id"] == "xai"
+    assert result["model_id"] == "fixture-grok-model"
+    assert router.model_watcher.status()["last_observed"]["provider_id"] == "xai"
+    assert router.model_watcher.status()["last_observed"]["model_id"] == "fixture-grok-model"
     assert result["release_receipt"]["output_hash"] == expected
     assert result["release_receipt"]["release_status"] == "PASS"
     assert result["release_receipt"]["evidence_receipt"]["event_type"] == "OUTENV_RELEASE_AUTHORIZED"
@@ -187,6 +194,10 @@ def test_composed_pass_and_dual_gate_release_record_receipt():
     assert judge_events[-1]["memory_loaded"] is True
     assert events[-1]["event"] == "OUTENV_RELEASE_AUTHORIZED"
     assert events[-1]["authorization"] == "gate-proof-async-test"
+    model_receipt = next(item for item in events if item.get("what") == "PROVIDER_MODEL_OBSERVED")
+    assert model_receipt["provider_id"] == "xai"
+    assert model_receipt["model_id"] == "fixture-grok-model"
+    assert model_receipt["identity_confirmed"] is True
 
 
 def test_non_pass_is_escrowed_and_never_falls_back():
@@ -361,3 +372,28 @@ def test_unselected_provider_cannot_be_called_without_its_own_scope():
             "Explain the sky.", authorization_proof=restricted, task_id=TASK
         ))
     assert provider.calls == 0
+
+def test_router_does_not_infer_model_when_provider_omits_identity():
+    provider = Provider(result={"text": "Candidate without model metadata."})
+    events = []
+    router, _ = make_router({"xai": provider}, evidence=events.append)
+
+    result = run_chat(router)
+
+    assert result["provider_id"] == "xai"
+    assert result["model_id"] == "unreported"
+    assert router.model_watcher.status()["last_observed"]["model_id"] == "unreported"
+    receipt = next(item for item in events if item.get("what") == "PROVIDER_MODEL_UNREPORTED")
+    assert receipt["identity_confirmed"] is False
+    assert receipt["result"] == "UNREPORTED"
+
+def test_router_records_exact_model_error_when_model_was_explicit():
+    provider = Provider(error=httpx.ConnectTimeout("network timeout"))
+    router, _ = make_router({"xai": provider})
+
+    with pytest.raises(RuntimeError, match="All configured AI providers failed"):
+        run_chat(router, model="grok-model-explicit")
+
+    status = router.model_watcher.status()
+    assert status["model_errors"]["xai:grok-model-explicit"] == 1
+    assert status["total_errors"] == 1

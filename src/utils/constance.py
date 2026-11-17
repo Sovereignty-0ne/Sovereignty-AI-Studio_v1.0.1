@@ -1,15 +1,28 @@
 from enum import Enum
 from typing import Dict, List, Union
 
-from models import (
-    ModelEntry,
-    CORE_GROK_MODELS,
-    MEDICAL_MODELS,
-    SOVEREIGN_MODELS,
-    SECURITY_MODELS,
-    GPT_MODELS,
-    QWEN_MODELS,
-)
+try:
+    from src.models.model_Definitions import (
+        ModelEntry,
+        CORE_GROK_MODELS,
+        MEDICAL_MODELS,
+        SOVEREIGN_MODELS,
+        SECURITY_MODELS,
+        GPT_MODELS,
+        DEVASSIST420_MODELS,
+        SOVEREIGNTY_AI_PROVIDER_MODELS,
+    )
+except ImportError:
+    from models.model_Definitions import (
+        ModelEntry,
+        CORE_GROK_MODELS,
+        MEDICAL_MODELS,
+        SOVEREIGN_MODELS,
+        SECURITY_MODELS,
+        GPT_MODELS,
+        DEVASSIST420_MODELS,
+        SOVEREIGNTY_AI_PROVIDER_MODELS,
+    )
 
 class ModelCategory(Enum):
     CORE_GROK = "Core Grok"
@@ -18,7 +31,8 @@ class ModelCategory(Enum):
     SOVEREIGN_AI = "Sovereign AI"
     EXPERIMENTAL = "Experimental"
     GPT = "GPT Series"
-    QWEN = "Qwen Models"
+    DEVASSIST420 = "DevAssist420 Local Model"
+    SOVEREIGNTY_AI_PROVIDER = "Sovereignty AI Provider"
 
 
 CATEGORY_MODELS: Dict[ModelCategory, Union[List[ModelEntry], Dict[str, List[ModelEntry]]]] = {
@@ -27,7 +41,8 @@ CATEGORY_MODELS: Dict[ModelCategory, Union[List[ModelEntry], Dict[str, List[Mode
     ModelCategory.SECURITY: SECURITY_MODELS,
     ModelCategory.SOVEREIGN_AI: SOVEREIGN_MODELS,
     ModelCategory.GPT: GPT_MODELS,
-    ModelCategory.QWEN: QWEN_MODELS,
+    ModelCategory.DEVASSIST420: DEVASSIST420_MODELS,
+    ModelCategory.SOVEREIGNTY_AI_PROVIDER: SOVEREIGNTY_AI_PROVIDER_MODELS,
 }
 
 
