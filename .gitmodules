@@ -1,9 +1,9 @@
 [submodule "modules/familyguard"]
     path = modules/familyguard
-    url = https://github.com/appel420/familyguard.git
+    url = https://github.com/AppelJr/FamilyGuard.git
     branch = main
 
 [submodule "modules/every-cloud-for-everyone"]
     path = modules/every-cloud-for-everyone
-    url = https://github.com/appel420/every-cloud-for-everyone.git
+    url = https://github.com/Sovereignty-0ne/every-cloud-for-everyone.git
     branch = main
