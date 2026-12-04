@@ -2,10 +2,10 @@ name: CodeQL Analysis
 
 on:
   pull_request:
-    branches: [Collaboration]
+    branches: [Collaboration, main]
     types: [opened, synchronize, reopened]
   push:
-    branches: [Collaboration]
+    branches: [Collaboration, main, "repair/**"]
   workflow_dispatch:
 
 permissions:
