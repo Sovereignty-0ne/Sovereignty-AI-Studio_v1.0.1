@@ -1,14 +1,20 @@
-"""
-Sovereignty AI Studio — Token Handler Module
+"""Sovereignty AI Studio token handlers.
 
-Manages API tokens and session tokens:
-  - Secure in-memory key store (never persisted to disk)
-  - Provider normalisation (anthropic→claude, openai→gpt, xai→grok)
-  - Token validation (format checks per provider)
-  - Session token generation / rotation
+TokenManager provides provider aliasing, key-format checks, encrypted local
+store support where the cryptography dependency is present, and verified
+provider-key rotation. The encrypted file store is not an OS Keychain.
+SessionTokenManager provides process-local session tokens and rotation.
 """
-
-from .manager import TokenManager
+from .manager import (
+    CredentialRotationError,
+    TokenManager,
+    TokenStoreError,
+)
 from .session import SessionTokenManager
 
-__all__ = ["TokenManager", "SessionTokenManager"]
+__all__ = [
+    "CredentialRotationError",
+    "TokenManager",
+    "TokenStoreError",
+    "SessionTokenManager",
+]
