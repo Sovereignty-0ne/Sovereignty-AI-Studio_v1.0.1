@@ -171,11 +171,11 @@ _PREFIX_MAP: list[tuple[str, str]] = [
     ("xai-", "grok"), ("ghp_", "copilot"), ("AIza", "gemini"),
 ]
 _VALIDATORS: dict[str, re.Pattern[str]] = {
-    "claude": re.compile(r"^sk-ant-[A-Za-z0-9_\\-]{20,}$"),
-    "gpt": re.compile(r"^sk-[A-Za-z0-9_\\-]{20,}$"),
-    "grok": re.compile(r"^xai-[A-Za-z0-9_\\-]{20,}$"),
+    "claude": re.compile(r"^sk-ant-[A-Za-z0-9_\-]{20,}$"),
+    "gpt": re.compile(r"^sk-[A-Za-z0-9_\-]{20,}$"),
+    "grok": re.compile(r"^xai-[A-Za-z0-9_\-]{20,}$"),
     "copilot": re.compile(r"^(ghp_|ghu_)[A-Za-z0-9]{20,}$"),
-    "gemini": re.compile(r"^AIza[A-Za-z0-9_\\-]{30,}$"),
+    "gemini": re.compile(r"^AIza[A-Za-z0-9_\-]{30,}$"),
 }
 
 
