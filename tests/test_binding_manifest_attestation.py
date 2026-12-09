@@ -59,7 +59,7 @@ def test_binding_manifest_appends_separate_signed_blake3_scar_event(tmp_path: Pa
     assert sequence == 0
     rows = [json.loads(line) for line in (tmp_path / "scar" / "binding.jsonl").read_text().splitlines()]
     assert len(rows) == 1
-    assert rows[0]["event"]["metadata"]["manifest_digest"] == expected_digest
-    assert rows[0]["event"]["metadata"]["manifest_digest_algorithm"] == "BLAKE3-512"
+    assert rows[0]["document"]["metadata"]["manifest_digest"] == expected_digest
+    assert rows[0]["document"]["metadata"]["manifest_digest_algorithm"] == "BLAKE3-512"
     assert rows[0]["record_version"] == 2
     assert rows[0]["hash_algorithm"] == "BLAKE3-512"
