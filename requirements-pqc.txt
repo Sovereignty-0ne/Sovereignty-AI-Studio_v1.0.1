@@ -1,0 +1,3 @@
+# Optional runtime for GateOne BLAKE3-512 / ML-DSA-87 receipt verification.
+blake3==1.0.8
+liboqs-python==0.16.0.2
