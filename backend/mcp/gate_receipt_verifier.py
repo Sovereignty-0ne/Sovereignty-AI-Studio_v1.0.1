@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import sqlite3
 import stat
 from dataclasses import dataclass
@@ -89,9 +90,11 @@ class GateReceiptReplayStore:
                 os.chmod(self.path, 0o600)
                 return True
             finally:
-                if db is not None:
-                    db.close()
-                os.umask(previous_umask)
+                try:
+                    if db is not None:
+                        db.close()
+                finally:
+                    os.umask(previous_umask)
         except (OSError, sqlite3.Error, ValueError):
             return False
 
@@ -150,16 +153,22 @@ class GateOneReceiptVerifier:
                 return None
             if receipt["issuer"] != "gateone" or receipt["allowed"] is not True:
                 return None
-            if self.expected_audience not in receipt["audiences"]:
+            audiences = receipt["audiences"]
+            scopes = receipt["scopes"]
+            if not isinstance(audiences, list) or not audiences or not all(isinstance(item, str) and item for item in audiences):
+                return None
+            if self.expected_audience not in audiences:
                 return None
             if receipt["task_id"] != task_id or receipt["actor_id"] != self.owner_identity:
                 return None
-            if not isinstance(receipt["scopes"], list) or capability not in receipt["scopes"]:
+            if not isinstance(scopes, list) or not scopes or not all(isinstance(item, str) and item for item in scopes):
+                return None
+            if capability not in scopes:
                 return None
             for field in ("authorization_id", "actor_id", "capability_id", "policy_hash", "issued_at", "expires_at", "digest", "signature_b64"):
                 if not isinstance(receipt[field], str) or not receipt[field].strip():
                     return None
-            if len(receipt["digest"]) != 128:
+            if not re.fullmatch(r"[0-9a-f]{128}", receipt["digest"]):
                 return None
             unsigned = {key: receipt[key] for key in _REQUIRED_FIELDS if key not in {"digest", "signature_b64"}}
             canonical = json.dumps(
@@ -167,6 +176,9 @@ class GateOneReceiptVerifier:
             ).encode("utf-8")
             digest = blake3(canonical).hexdigest(length=64)
             if digest != receipt["digest"]:
+                return None
+            sequence = receipt["evidence_sequence"]
+            if sequence is not None and (isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0):
                 return None
             issued = datetime.fromisoformat(receipt["issued_at"].replace("Z", "+00:00"))
             expires = datetime.fromisoformat(receipt["expires_at"].replace("Z", "+00:00"))
