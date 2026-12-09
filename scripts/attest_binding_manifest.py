@@ -42,8 +42,10 @@ def attest_binding_manifest(
     root_provider: Any,
     ledger_path: Path,
 ) -> tuple[str, int]:
+    if manifest_path.is_symlink():
+        raise ValueError("binding manifest must not be a symlink")
     path = manifest_path.resolve(strict=True)
-    if path.is_symlink() or not path.is_file():
+    if not path.is_file():
         raise ValueError("binding manifest must be a regular non-symlink file")
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if manifest.get("manifest_version") != "1.0.0":
@@ -55,6 +57,7 @@ def attest_binding_manifest(
     repositories = [
         {
             "repository": item["repository"],
+            "head_repository": item.get("head_repository"),
             "branch": item["branch"],
             "commit": item["commit"],
             "pull_request": item.get("pull_request"),
