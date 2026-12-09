@@ -125,8 +125,12 @@ def verify_attestation_token(
         if age > max_age_seconds or age < 0:
             return {"valid": False, "reason": "token_too_old", "age": age}
 
+        tpm_quote = data.get("tpm_quote")
+        if not isinstance(tpm_quote, dict) or not tpm_quote:
+            return {"valid": False, "reason": "tpm_quote_missing"}
+        signed_document = {"payload": payload, "tpm_quote": tpm_quote}
         canonical = json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            signed_document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
         ).encode("utf-8")
         digest = blake3(canonical).hexdigest(length=64)
         if data["digest"] != digest:
