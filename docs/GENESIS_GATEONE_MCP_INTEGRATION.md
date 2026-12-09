@@ -54,9 +54,9 @@ The exact repository branches, commit SHAs, PR numbers, CI evidence states, and 
 
 To create the separate signed SCAR row after the owner root provider is configured:
 
+After the owner has exported the actual `SOVEREIGN_OWNER_ID` and `SOVEREIGN_ROOT_PROVIDER` values for the trusted local signing provider, run:
+
 ```bash
-SOVEREIGN_OWNER_ID='owner:device' \
-SOVEREIGN_ROOT_PROVIDER='trusted_local_provider:factory' \
 python3 scripts/attest_binding_manifest.py
 ```
 
