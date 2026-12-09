@@ -157,7 +157,7 @@ def verify_attestation_token(
             "algorithm": "BLAKE3-512 + ML-DSA-87 + TPM 2.0",
             "digest": digest,
         }
-    except (ValueError, TypeError, KeyError, OverflowError, json.JSONDecodeError, ImportError):
+    except Exception:
         return {"valid": False, "reason": "verification_error"}
 
 
