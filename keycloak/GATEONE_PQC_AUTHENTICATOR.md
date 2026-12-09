@@ -46,6 +46,6 @@ The verifier's local JSONL audit file is fsynced but is **not** the signed durab
 
 ## Honest deployment status
 
-<badge>NOT_PRODUCTION_READY</badge>
+**Status: NOT_PRODUCTION_READY**
 
 The source path is implemented, but production use still requires owner-provisioned key material, TPM bridge validation, TLS/mTLS certificate deployment, Keycloak configuration, and an independent end-to-end run. The issuer signer callback and verifier public key must be from the same approved key lifecycle. The device-attestation token is separate from GateAuthorizationReceipt v1; do not reuse one token type as the other.
