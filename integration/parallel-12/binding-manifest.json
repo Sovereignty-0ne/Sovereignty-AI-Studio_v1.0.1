@@ -212,10 +212,5 @@
     "production_keys_generated": false,
     "automatic_receipt_transport": "NOT_IMPLEMENTED",
     "no_claimed_runtime_pass_without_workflow_evidence": true
-  },
-  "scar_binding_attestation": {
-    "state": "NOT_RUN_IN_THIS_SESSION",
-    "required_action": "Run scripts/attest_binding_manifest.py with the owner-controlled SOVEREIGN_ROOT_PROVIDER to append a signed BLAKE3-512 SCAR event.",
-    "unsigned_manifest_is_not_a_scar_receipt": true
   }
 }
