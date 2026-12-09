@@ -29,6 +29,8 @@ class CapabilityRecord:
 
     capability_id: str
     active: bool = True
+    grant_id: str = ""
+    scope: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +110,8 @@ class AuditRecorder:
             "request_id": decision.request_id,
             "identity_id": decision.identity_id,
             "capability_id": decision.capability_id,
+            "capability_grant_id": request.capability.grant_id if request else "",
+            "capability_scope": request.capability.scope if request else "",
             "operation": decision.operation,
             "mode": decision.mode,
             "policy_version": decision.policy_version,
@@ -170,6 +174,8 @@ class MCPAuthorityAdapter:
             return self._finish(request, version, "DENY", "unauthenticated identity", timestamp)
         if not request.capability.active:
             return self._finish(request, version, "DENY", "inactive capability grant", timestamp)
+        if request.capability.grant_id and request.capability.scope != request.capability_id:
+            return self._finish(request, version, "DENY", "capability grant scope mismatch", timestamp)
         if not isinstance(capability, Mapping):
             return self._finish(request, version, "DENY", "unknown capability", timestamp)
         if request.mode not in set(capability.get("allowed_modes", ())):
