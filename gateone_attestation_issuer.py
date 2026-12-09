@@ -42,8 +42,9 @@ def issue_attestation_token(
         "timestamp": issued.timestamp(),
         "nonce": nonce or secrets.token_hex(32),
     }
+    signed_document = {"payload": payload, "tpm_quote": tpm_quote}
     canonical = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        signed_document, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     digest = blake3(canonical).hexdigest(length=64)
     signature = signer(bytes.fromhex(digest))
