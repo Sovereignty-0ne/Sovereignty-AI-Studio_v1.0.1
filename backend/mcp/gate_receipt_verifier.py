@@ -185,7 +185,12 @@ class GateOneReceiptVerifier:
             if issued.tzinfo is None or expires.tzinfo is None:
                 return None
             now = datetime.now(timezone.utc)
-            if issued.timestamp() > now.timestamp() + 30 or expires <= now or expires <= issued:
+            if (
+                issued.timestamp() > now.timestamp() + 30
+                or expires <= now
+                or expires <= issued
+                or (expires - issued).total_seconds() > 300
+            ):
                 return None
             signature = base64.b64decode(receipt["signature_b64"], validate=True)
             public_key = base64.b64decode(self.public_key_b64, validate=True)
