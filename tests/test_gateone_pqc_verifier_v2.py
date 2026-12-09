@@ -59,16 +59,15 @@ def test_device_attestation_v2_uses_blake3_mldsa_and_tpm_quote_binding(monkeypat
         assert tampered["valid"] is False
         assert tampered["reason"] == "digest_mismatch"
 
-        wrong_key = oqs.Signature("ML-DSA-87")
-        wrong_public_key = wrong_key.generate_keypair()
-        wrong = verifier.verify_attestation_token(
-            token,
-            public_key=wrong_public_key,
-            tpm_verifier=lambda quote, nonce: True,
-        )
-        assert wrong["valid"] is False
-        assert wrong["reason"] == "signature_invalid"
-        wrong_key.free()
+        with oqs.Signature("ML-DSA-87") as wrong_key:
+            wrong_public_key = wrong_key.generate_keypair()
+            wrong = verifier.verify_attestation_token(
+                token,
+                public_key=wrong_public_key,
+                tpm_verifier=lambda quote, nonce: True,
+            )
+            assert wrong["valid"] is False
+            assert wrong["reason"] == "signature_invalid"
 
 
 def test_device_attestation_verifier_does_not_generate_or_hold_private_keys(monkeypatch, tmp_path):
