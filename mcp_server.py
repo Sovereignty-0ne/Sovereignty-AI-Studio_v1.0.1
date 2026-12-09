@@ -200,6 +200,8 @@ class SovereignMCPServer:
                 "credentials": "not accepted, stored, or transmitted",
                 "writes": "disabled; this server only proposes diagnostics",
                 "authorization": "workspace operations require a GateOne signed receipt",
+                "gate_receipt_verifier": "configured" if self.gate_receipt_verifier is not None else "blocked",
+                "durable_scar": "configured" if self.scar_ledger is not None else "blocked",
             }
             return self._result(request_id, {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}]})
 
