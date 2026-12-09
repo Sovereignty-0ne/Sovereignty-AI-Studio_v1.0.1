@@ -203,7 +203,7 @@ class SovereignMCPServer:
                 "gate_receipt_verifier": "configured" if self.gate_receipt_verifier is not None else "blocked",
                 "durable_scar": "configured" if self.scar_ledger is not None else "blocked",
             }
-            return self._result(request_id, {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}]})
+            return self._result(request_id, {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}], "isError": False})
 
         allowed_tools = {"workspace_list", "workspace_read", "workspace_analyze", "workspace_repo_status"}
         if name not in allowed_tools:
@@ -312,7 +312,7 @@ class SovereignMCPServer:
                 "hash_algorithm": "BLAKE3-512",
                 "verified": True,
             }
-        return self._result(request_id, {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}]})
+        return self._result(request_id, {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}], "isError": False})
 
     @staticmethod
     def _authorization_result(request_id: Any, decision: Any) -> dict[str, Any]:
