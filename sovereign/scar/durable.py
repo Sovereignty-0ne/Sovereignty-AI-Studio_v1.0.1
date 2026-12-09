@@ -28,7 +28,7 @@ from .ledger import (
     canonical_bytes,
 )
 
-RECORD_VERSION = 1
+RECORD_VERSION = 2
 
 
 class SignatureVerifier(Protocol):
