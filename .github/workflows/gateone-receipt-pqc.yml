@@ -10,6 +10,7 @@ on:
       - "sovereign/scar/ledger.py"
       - "sovereign/scar/durable.py"
       - "tests/test_gate_receipt_verifier.py"
+      - "tests/test_mcp_server_gate_receipt.py"
       - "tests/test_scar_ledger.py"
       - "tests/test_scar_durable.py"
       - "requirements-pqc.txt"
@@ -49,4 +50,4 @@ jobs:
           PY
       - name: Run receipt, MCP, and durable SCAR tests
         run: |
-          pytest -q tests/test_gate_receipt_verifier.py tests/test_mcp_server.py tests/test_scar_ledger.py tests/test_scar_durable.py
+          pytest -q tests/test_gate_receipt_verifier.py tests/test_mcp_server.py tests/test_mcp_server_gate_receipt.py tests/test_scar_ledger.py tests/test_scar_durable.py
