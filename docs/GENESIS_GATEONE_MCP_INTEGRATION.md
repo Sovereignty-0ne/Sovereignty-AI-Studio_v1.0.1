@@ -46,3 +46,18 @@ The existing TPM quote / device-attestation verifier remains a separate trust do
 ## Current operational state
 
 The source code and CI contract now implement the receipt verifier, replay store, MCP capability binding, and durable SCAR adapter. The production stdio server still denies workspace operations until the owner supplies the local ML-DSA public key and a real root-of-trust provider. No deployment, private-key generation, network listener, or repository mutation is performed by this integration.
+
+
+## Cross-repository binding manifest
+
+The exact repository branches, commit SHAs, PR numbers, CI evidence states, and dependency edges are recorded in `integration/parallel-12/binding-manifest.json`. The manifest is not self-signed and does not contain a self-referential digest.
+
+To create the separate signed SCAR row after the owner root provider is configured:
+
+```bash
+SOVEREIGN_OWNER_ID='owner:device' \
+SOVEREIGN_ROOT_PROVIDER='trusted_local_provider:factory' \
+python3 scripts/attest_binding_manifest.py
+```
+
+The script computes BLAKE3-512 over canonical manifest JSON and appends a `REPOSITORY_BINDING_MANIFEST` event to a version-two durable SCAR ledger. It exits BLOCKED if the owner identity or trusted root provider is missing. The test suite uses an HMAC test root only to validate the persistence mechanics; it is not a production key.
