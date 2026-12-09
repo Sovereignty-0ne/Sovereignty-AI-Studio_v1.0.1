@@ -256,7 +256,12 @@ class SovereignMCPServer:
         operation_request = OperationRequest(
             request_id=str(request_id) if request_id is not None else "",
             identity=identity,
-            capability=CapabilityRecord(capability_id=name, active=True),
+            capability=CapabilityRecord(
+                capability_id=name,
+                active=True,
+                grant_id=verified.capability_id if verified else "",
+                scope=name if verified else "",
+            ),
             operation=name,
             mode=self.mode,
             workspace=str(self.workspace),
