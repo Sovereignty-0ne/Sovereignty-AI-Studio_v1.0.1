@@ -212,5 +212,5 @@ class GateOneReceiptVerifier:
                 digest=digest,
                 expires_at=receipt["expires_at"],
             )
-        except (ImportError, ValueError, TypeError, KeyError, OverflowError, sqlite3.Error):
+        except Exception:
             return None
