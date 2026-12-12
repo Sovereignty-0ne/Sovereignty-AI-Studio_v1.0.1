@@ -132,6 +132,19 @@ class AIRouter:
     def available_providers(self) -> list[str]:
         return list(self._providers.keys())
 
+    @property
+    def governance_ready(self) -> bool:
+        """True only when owner, Gate, Council, Judge, and SCAR are all bound."""
+        return bool(
+            self.judge is not None
+            and self._verification_key
+            and self._owner_id
+            and self._required_scope
+            and callable(self._evidence_sink)
+            and callable(self._council_adapter)
+            and isinstance(self._lane_registry, ProviderLaneRegistry)
+        )
+
     def _append_evidence(self, event: dict[str, Any]) -> None:
         """Normalize dual-gate 5W1H events for the existing SCARLedgerSink contract."""
         if not callable(self._evidence_sink):
@@ -672,6 +685,7 @@ class AIRouter:
                 for name in self._providers
             },
             "available": list(self._providers),
+            "governance_ready": self.governance_ready,
             "network_accessed": False,
         }
 
