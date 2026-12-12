@@ -159,7 +159,9 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - XAI_API_KEY=${XAI_API_KEY:-}
+      - ULPA_LEDGER_PATH=/app/logs/ulpa-invocations.jsonl
       - PLUGIN_SDK_DIR=/app/plugin_sdk
+    volumes: [./logs:/app/logs]
     depends_on: [judge_agent, redis]
 
   nginx:
