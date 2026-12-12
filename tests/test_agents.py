@@ -196,7 +196,8 @@ class TestAIRouterAgent:
         assert approved is True
 
     @pytest.mark.asyncio
-    async def test_unbound_governance_never_dispatches(self):
+    async def test_unbound_governance_never_dispatches(self, monkeypatch):
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         self.governed.governance_ready = False
         ok, result = await self.agent.route({
             "task_type": "code", "prompt": "hi",
