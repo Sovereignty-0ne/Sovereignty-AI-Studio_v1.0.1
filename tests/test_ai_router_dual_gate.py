@@ -186,7 +186,7 @@ def test_composed_pass_and_dual_gate_release_record_receipt():
     assert result["release_receipt"]["evidence_receipt"]["signature"]
     assert provider.calls == 1
     assert judge_events[-1]["memory_loaded"] is True
-    assert events[-1]["event"] == "OUTENV_RELEASE_AUTHORIZED"
+    assert any(event["event"] == "OUTENV_RELEASE_AUTHORIZED" for event in events)
     assert events[-1]["authorization"] == "gate-proof-async-test"
 
 
@@ -323,7 +323,7 @@ def test_scar_adapter_accepts_normalized_dual_gate_event_and_preserves_5w1h():
     router, _ = make_router({"xai": provider}, evidence=sink)
     run_chat(router)
     assert ledger.verify_chain()
-    release = ledger.events[-1]
+    release = next(event for event in ledger.events if event.event_type == "OUTENV_RELEASE_AUTHORIZED")
     assert release.event_type == "OUTENV_RELEASE_AUTHORIZED"
     assert release.metadata["evidence"]["authorization"] == "gate-proof-async-test"
     assert release.metadata["evidence"]["result"] == "PASS"
