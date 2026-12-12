@@ -169,6 +169,7 @@ class TestAIRouterAgent:
 
     @pytest.mark.asyncio
     async def test_route_rejects_when_judge_denies(self, monkeypatch):
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         async def deny(agent_id, task):
             return False, "locked"
         monkeypatch.setattr(self.judge, "approve_task", deny)
