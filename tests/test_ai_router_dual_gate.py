@@ -375,7 +375,10 @@ def test_loss_prevention_records_real_provider_usage_and_release(tmp_path):
         "latency_ms": 4.5,
     })
     ledger = LossPreventionLedger(tmp_path / "ulpa.jsonl")
-    router, events = make_router({"xai": provider}, loss_prevention=ledger)
+    evidence_events = []
+    router, _ = make_router(
+        {"xai": provider}, evidence=evidence_events.append, loss_prevention=ledger,
+    )
     result = run_chat(router)
     assert result["text"] == provider.result["text"]
     metrics = ledger.metrics()
@@ -383,8 +386,8 @@ def test_loss_prevention_records_real_provider_usage_and_release(tmp_path):
     assert metrics["generated_output_tokens"] == 9
     assert metrics["released_output_tokens"] == 9
     assert metrics["discarded_output_tokens"] == 0
-    assert any(event.get("what") == "ULPA_PROVIDER_USAGE_RECORDED" for event in events)
-    assert any(event.get("what") == "ULPA_OUTPUT_RELEASE_AUTHORIZED" for event in events)
+    assert any(event.get("what") == "ULPA_PROVIDER_USAGE_RECORDED" for event in evidence_events)
+    assert any(event.get("what") == "ULPA_OUTPUT_RELEASE_AUTHORIZED" for event in evidence_events)
 
 
 def test_loss_prevention_counts_judge_withheld_output_as_discarded(tmp_path):
@@ -397,8 +400,10 @@ def test_loss_prevention_counts_judge_withheld_output_as_discarded(tmp_path):
         "latency_ms": 7.0,
     })
     ledger = LossPreventionLedger(tmp_path / "ulpa.jsonl")
-    router, events = make_router(
-        {"xai": provider}, action="REWRITE", loss_prevention=ledger,
+    evidence_events = []
+    router, _ = make_router(
+        {"xai": provider}, action="REWRITE", evidence=evidence_events.append,
+        loss_prevention=ledger,
     )
     with pytest.raises(OutputWithheldError):
         run_chat(router)
@@ -407,4 +412,4 @@ def test_loss_prevention_counts_judge_withheld_output_as_discarded(tmp_path):
     assert metrics["generated_output_tokens"] == 12
     assert metrics["discarded_output_tokens"] == 12
     assert metrics["released_output_tokens"] == 0
-    assert any(event.get("what") == "ULPA_OUTPUT_WITHHELD" for event in events)
+    assert any(event.get("what") == "ULPA_OUTPUT_WITHHELD" for event in evidence_events)
