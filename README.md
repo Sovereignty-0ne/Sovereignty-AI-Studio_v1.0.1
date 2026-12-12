@@ -127,3 +127,28 @@ Provider selection is configurable and remains the deployment owner’s choice. 
 - Do not treat a listed repository as authorized or active without a real contract and health check.
 - Preserve the dedicated branch rule and use pull requests for review.
 - Review [SECURITY.md](SECURITY.md), [offline runtime policy](docs/OFFLINE_RUNTIME.md), and [runtime coherence](docs/architecture/RUNTIME_COHERENCE.md) before deployment.
+
+
+## Live provider loss-prevention accounting
+
+The FastAPI provider router now records each real provider invocation to the ULPA
+ledger at `ULPA_LEDGER_PATH` (Compose default:
+`/app/logs/ulpa-invocations.jsonl`, persisted by the `./logs:/app/logs`
+volume). The ledger records opaque invocation/question references, exact provider
+and model identifiers, provider-reported numeric usage, outcome, and a SHA-256
+chain. It does not retain prompts, completions, credentials, or raw responses.
+
+- Authenticated metrics: `GET /api/v1/telemetry/loss-prevention`
+- Sanitized event records: `GET /api/v1/telemetry/loss-prevention/events`
+- Provider usage absent from the response remains null/UNKNOWN, never zero.
+- Judge-withheld output is counted as discarded only when the provider reported
+  completion tokens. Authorized output is counted separately as released.
+- The response reports `savings_claim: NOT_COMPUTED`; discarded-token counts are
+  measurements, not a fabricated savings or reimbursement figure.
+- ULPA events are also appended to the configured SCAR evidence sink. The ULPA
+  file hash chain is not represented as an owner signature or post-quantum proof.
+
+The recorder is attached to the production `ai_router` singleton. The router's
+owner, Gate proof, Council, Judge, and durable SCAR dependencies still must be
+bound by the deployment's owner-controlled runtime bootstrap before external
+provider calls can execute. See [Live provider accounting](docs/LIVE_PROVIDER_ACCOUNTING.md).
