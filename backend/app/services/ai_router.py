@@ -8,7 +8,6 @@ composed judge returns PASS and the dual-gate release evidence append succeeds.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import logging
 import os
@@ -398,6 +397,8 @@ class AIRouter:
                     "usage_status": (
                         "PROVIDER_REPORTED"
                         if type(prompt_tokens) is int and type(completion_tokens) is int
+                        else "PARTIAL"
+                        if type(prompt_tokens) is int or type(completion_tokens) is int
                         else "UNKNOWN"
                     ),
                 })
