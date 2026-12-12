@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app.services.ai_router import AIRouter, OutputWithheldError
+from app.services.loss_prevention import LossPreventionLedger
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
 from backend.coordination.evidence_adapter import SCARLedgerSink
 from backend.policy.provider_lane_policy import ProviderLane, ProviderLaneRegistry
@@ -79,7 +80,7 @@ def proof(*, task_id: str = TASK, owner_id: str = OWNER, scope=SCOPE):
 
 def make_router(providers, *, action="PASS", evidence=None, memory_loaded=False,
                 judge_network_accessed=False, judge_provider_id="sovereign-local-judge",
-                council_adapter=None):
+                council_adapter=None, loss_prevention=None):
     judge_events = []
     backend = ModelBackend(
         action, memory_loaded=memory_loaded,
@@ -103,7 +104,7 @@ def make_router(providers, *, action="PASS", evidence=None, memory_loaded=False,
         )
         for name in providers
     ))
-    router = AIRouter(providers=providers, lane_registry=lanes)
+    router = AIRouter(providers=providers, lane_registry=lanes, loss_prevention=loss_prevention)
     raw_sink = evidence if evidence is not None else (lambda event: None)
 
     def acknowledged_sink(event):
@@ -361,3 +362,49 @@ def test_unselected_provider_cannot_be_called_without_its_own_scope():
             "Explain the sky.", authorization_proof=restricted, task_id=TASK
         ))
     assert provider.calls == 0
+
+
+
+def test_loss_prevention_records_real_provider_usage_and_release(tmp_path):
+    provider = Provider(result={
+        "text": "Rayleigh scattering explains the blue sky.",
+        "model": "xai-exact-model",
+        "prompt_tokens": 21,
+        "completion_tokens": 9,
+        "total_tokens": 30,
+        "latency_ms": 4.5,
+    })
+    ledger = LossPreventionLedger(tmp_path / "ulpa.jsonl")
+    router, events = make_router({"xai": provider}, loss_prevention=ledger)
+    result = run_chat(router)
+    assert result["text"] == provider.result["text"]
+    metrics = ledger.metrics()
+    assert metrics["invocations"] == 1
+    assert metrics["generated_output_tokens"] == 9
+    assert metrics["released_output_tokens"] == 9
+    assert metrics["discarded_output_tokens"] == 0
+    assert any(event.get("what") == "ULPA_PROVIDER_USAGE_RECORDED" for event in events)
+    assert any(event.get("what") == "ULPA_OUTPUT_RELEASE_AUTHORIZED" for event in events)
+
+
+def test_loss_prevention_counts_judge_withheld_output_as_discarded(tmp_path):
+    provider = Provider(result={
+        "text": "candidate rejected by the judge",
+        "model": "xai-exact-model",
+        "prompt_tokens": 35,
+        "completion_tokens": 12,
+        "total_tokens": 47,
+        "latency_ms": 7.0,
+    })
+    ledger = LossPreventionLedger(tmp_path / "ulpa.jsonl")
+    router, events = make_router(
+        {"xai": provider}, action="REWRITE", loss_prevention=ledger,
+    )
+    with pytest.raises(OutputWithheldError):
+        run_chat(router)
+    metrics = ledger.metrics()
+    assert metrics["invocations"] == 1
+    assert metrics["generated_output_tokens"] == 12
+    assert metrics["discarded_output_tokens"] == 12
+    assert metrics["released_output_tokens"] == 0
+    assert any(event.get("what") == "ULPA_OUTPUT_WITHHELD" for event in events)
