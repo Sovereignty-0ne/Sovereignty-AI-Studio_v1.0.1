@@ -8,9 +8,12 @@ composed judge returns PASS and the dual-gate release evidence append succeeds.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 import os
+import time
+import uuid
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -20,6 +23,11 @@ import httpx
 from app.services.providers.openai_provider import OpenAIProvider
 from app.services.providers.anthropic_provider import AnthropicProvider
 from app.services.providers.xai_provider import XAIProvider
+from app.services.loss_prevention import (
+    LossPreventionLedger,
+    loss_prevention_ledger,
+    question_reference,
+)
 from backend.coordination.dual_gate_path import (
     DualGateDenied,
     authorize_before_route,
@@ -51,9 +59,11 @@ class AIRouter:
         *,
         providers: Mapping[str, Any] | None = None,
         lane_registry: ProviderLaneRegistry | None = None,
+        loss_prevention: LossPreventionLedger | None = None,
     ) -> None:
         self._providers: dict[str, Any] = dict(providers or {})
         self._lane_registry = lane_registry
+        self._loss_prevention = loss_prevention
         self.judge: ComposedHeavyJudge | None = None
         self._verification_key: bytes | None = None
         self._owner_id: str | None = None
@@ -242,6 +252,17 @@ class AIRouter:
                     "pre-route Gate authorization failed for provider destination"
                 ) from exc
 
+            invocation_ref = uuid.uuid4().hex
+            question_ref = question_reference(task_id, self._verification_key)
+            requested_model = model or "provider_default"
+            call_started = time.monotonic()
+            if self._loss_prevention is not None:
+                self._loss_prevention.record_attempt(
+                    invocation_ref=invocation_ref,
+                    question_ref=question_ref,
+                    provider=provider_name,
+                    model=requested_model,
+                )
             self._append_evidence({
                 "who": "DevAssist420",
                 "what": "PROVIDER_ATTEMPT",
@@ -256,6 +277,8 @@ class AIRouter:
                 "result": "ATTEMPT",
                 "task_id": task_id,
                 "provider": provider_name,
+                "invocation_ref": invocation_ref,
+                "question_ref": question_ref,
             })
             kwargs: dict[str, Any] = {
                 "prompt": prompt,
@@ -274,6 +297,17 @@ class AIRouter:
                     if isinstance(exc, httpx.HTTPStatusError)
                     else None
                 )
+                call_latency_ms = round((time.monotonic() - call_started) * 1000, 2)
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_failure(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=requested_model,
+                        reason_code=(f"HTTP_{status_code}" if status_code is not None
+                                     else type(exc).__name__.upper()[:64]),
+                        latency_ms=call_latency_ms,
+                    )
                 retryable = isinstance(exc, httpx.TransportError) or (
                     status_code == 429 or (status_code is not None and 500 <= status_code <= 599)
                 )
@@ -291,6 +325,8 @@ class AIRouter:
                     "result": "RETRY_NEXT_PROVIDER" if retryable else "STOP",
                     "task_id": task_id,
                     "provider": provider_name,
+                    "invocation_ref": invocation_ref,
+                    "question_ref": question_ref,
                     "error_type": type(exc).__name__,
                     "http_status": status_code,
                 })
@@ -306,13 +342,96 @@ class AIRouter:
                 errors.append({"provider": provider_name, "error": type(exc).__name__})
                 continue
 
+            # Record provider-reported usage before any Council/Judge decision.
+            # Missing usage remains null; it is never converted to zero.
+            response_model = (
+                provider_result.get("model")
+                if isinstance(provider_result, Mapping)
+                and isinstance(provider_result.get("model"), str)
+                and provider_result.get("model")
+                else requested_model
+            )
+            prompt_tokens = (
+                provider_result.get("prompt_tokens")
+                if isinstance(provider_result, Mapping) else None
+            )
+            completion_tokens = (
+                provider_result.get("completion_tokens")
+                if isinstance(provider_result, Mapping) else None
+            )
+            total_tokens = (
+                provider_result.get("total_tokens")
+                if isinstance(provider_result, Mapping) else None
+            )
+            call_latency_ms = round((time.monotonic() - call_started) * 1000, 2)
+            if self._loss_prevention is not None:
+                self._loss_prevention.record_response(
+                    invocation_ref=invocation_ref,
+                    question_ref=question_ref,
+                    provider=provider_name,
+                    model=response_model,
+                    input_tokens=prompt_tokens,
+                    output_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    latency_ms=call_latency_ms,
+                )
+                self._append_evidence({
+                    "who": "DevAssist420",
+                    "what": "ULPA_PROVIDER_USAGE_RECORDED",
+                    "when": None,
+                    "where": "backend.app.services.ai_router",
+                    "why": "Provider response usage captured at invocation granularity",
+                    "how": "provider-reported numeric usage only; prompts and completions excluded",
+                    "authorization": claims.proof_id,
+                    "memory_loaded": "UNKNOWN",
+                    "network_accessed": True,
+                    "files_changed": [],
+                    "result": "RECORDED",
+                    "task_id": task_id,
+                    "provider": provider_name,
+                    "model": response_model,
+                    "invocation_ref": invocation_ref,
+                    "question_ref": question_ref,
+                    "input_tokens": prompt_tokens,
+                    "output_tokens": completion_tokens,
+                    "total_tokens": total_tokens,
+                    "usage_status": (
+                        "PROVIDER_REPORTED"
+                        if type(prompt_tokens) is int and type(completion_tokens) is int
+                        else "UNKNOWN"
+                    ),
+                })
             # A malformed successful response is not a transport failure and cannot trigger fallback.
             if not isinstance(provider_result, Mapping) or not isinstance(provider_result.get("text"), str):
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_outcome(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=response_model,
+                        outcome="WITHHELD",
+                        input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                        output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                        total_tokens=total_tokens if type(total_tokens) is int else None,
+                        reason_code="MALFORMED_RESPONSE",
+                    )
                 raise RuntimeError(
                     f"Provider {provider_name} returned malformed output; output withheld"
                 )
             candidate = provider_result["text"]
             if not candidate.strip():
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_outcome(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=response_model,
+                        outcome="WITHHELD",
+                        input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                        output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                        total_tokens=total_tokens if type(total_tokens) is int else None,
+                        reason_code="EMPTY_OUTPUT",
+                    )
                 raise RuntimeError(
                     f"Provider {provider_name} returned empty output; output withheld"
                 )
@@ -392,6 +511,39 @@ class AIRouter:
             action = str(verdict.get("action", "")).upper()
             final_output = review.get("final_output")
             if action != "PASS" or not isinstance(final_output, str) or final_output != council_candidate:
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_outcome(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=response_model,
+                        outcome="WITHHELD",
+                        input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                        output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                        total_tokens=total_tokens if type(total_tokens) is int else None,
+                        reason_code="JUDGE_NON_PASS",
+                    )
+                    self._append_evidence({
+                        "who": "DevAssist420",
+                        "what": "ULPA_OUTPUT_WITHHELD",
+                        "when": None,
+                        "where": "backend.app.services.ai_router",
+                        "why": "Generated output was not released by the Judge",
+                        "how": "discarded output tokens counted only when provider usage reported them",
+                        "authorization": claims.proof_id,
+                        "memory_loaded": memory_loaded if "memory_loaded" in locals() else "UNKNOWN",
+                        "network_accessed": True,
+                        "files_changed": [],
+                        "result": "WITHHELD",
+                        "task_id": task_id,
+                        "provider": provider_name,
+                        "model": response_model,
+                        "invocation_ref": invocation_ref,
+                        "question_ref": question_ref,
+                        "output_tokens": completion_tokens,
+                        "discarded_tokens": completion_tokens if type(completion_tokens) is int else None,
+                        "reason_code": "JUDGE_NON_PASS",
+                    })
                 self._append_evidence({
                     "who": "DevAssist420",
                     "what": "ESCROW_PENDING_REVIEW",
@@ -441,6 +593,40 @@ class AIRouter:
                 network_accessed=True,
             )
 
+            if self._loss_prevention is not None:
+                self._loss_prevention.record_outcome(
+                    invocation_ref=invocation_ref,
+                    question_ref=question_ref,
+                    provider=provider_name,
+                    model=response_model,
+                    outcome="RELEASE_AUTHORIZED",
+                    input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                    output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                    total_tokens=total_tokens if type(total_tokens) is int else None,
+                    reason_code="GATE_RELEASE_PASS",
+                )
+                self._append_evidence({
+                    "who": "DevAssist420",
+                    "what": "ULPA_OUTPUT_RELEASE_AUTHORIZED",
+                    "when": None,
+                    "where": "backend.app.services.ai_router",
+                    "why": "Exact candidate passed the composed Judge and dual release gate",
+                    "how": "numeric usage and opaque invocation references only",
+                    "authorization": claims.proof_id,
+                    "memory_loaded": memory_loaded,
+                    "network_accessed": True,
+                    "files_changed": [],
+                    "result": "RELEASE_AUTHORIZED",
+                    "task_id": task_id,
+                    "provider": provider_name,
+                    "model": response_model,
+                    "invocation_ref": invocation_ref,
+                    "question_ref": question_ref,
+                    "input_tokens": prompt_tokens,
+                    "output_tokens": completion_tokens,
+                    "total_tokens": total_tokens,
+                    "discarded_tokens": 0 if type(completion_tokens) is int else None,
+                })
             result = dict(provider_result)
             result["text"] = receipt.output
             result["heavy_judge_verdict"] = dict(verdict)
@@ -490,4 +676,4 @@ class AIRouter:
 
 
 # Deliberately unconfigured until canonical owner startup injects Gate and evidence state.
-ai_router = AIRouter()
+ai_router = AIRouter(loss_prevention=loss_prevention_ledger)
