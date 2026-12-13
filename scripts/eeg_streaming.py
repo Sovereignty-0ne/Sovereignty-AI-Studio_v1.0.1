@@ -166,25 +166,35 @@ def start_muse_stream():
     try:
         print("🚀 Launching muselsl stream...")
         
-        # Kill any existing muselsl processes first
-        try:
-            import sys
-            if sys.platform == "win32":
-                os.system('taskkill /f /im muselsl.exe 2>nul')
-                os.system('taskkill /f /im python.exe /fi "WINDOWTITLE eq muselsl*" 2>nul')
-            else:
-                os.system('pkill -f muselsl 2>/dev/null')
-            time.sleep(2)
-        except:
-            pass
-        
-        # Start muselsl stream
-        subprocess.Popen(
-            "muselsl stream",
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE
+        # Stop an existing stream without discarding process diagnostics.
+        import sys
+        stop_commands = (
+            [["taskkill", "/f", "/im", "muselsl.exe"],
+             ["taskkill", "/f", "/im", "python.exe", "/fi", "WINDOWTITLE eq muselsl*"]]
+            if sys.platform == "win32"
+            else [["pkill", "-f", "muselsl"]]
         )
+        for command in stop_commands:
+            result = subprocess.run(command, capture_output=True, text=True, check=False)
+            if result.stdout:
+                print(result.stdout, end="")
+            if result.stderr:
+                print(result.stderr, end="", file=sys.stderr)
+            if result.returncode == 0:
+                print(f"PROCESS_STOP=PASS command={command[0]}")
+            elif (sys.platform == "win32" and result.returncode == 128) or (
+                sys.platform != "win32" and result.returncode == 1
+            ):
+                print(f"PROCESS_STOP=NOT_RUNNING command={command[0]}")
+            else:
+                raise RuntimeError(
+                    f"Could not inspect/stop existing muselsl process; "
+                    f"command={command!r} exit={result.returncode}"
+                )
+        time.sleep(2)
+
+        # Inherit the caller's stdout/stderr so stream diagnostics remain visible.
+        subprocess.Popen(["muselsl", "stream"], stdout=None, stderr=None)
         
         print("🎧 muselsl stream started successfully!")
         
