@@ -110,11 +110,12 @@ jobs:
           set -Eeuo pipefail
           docker compose --profile production --profile keycloak config --quiet
 
-      - name: Build active Docker bridge
+      - name: Build active gateway and bridge images
         shell: bash
         run: |
           set -Eeuo pipefail
-          docker compose build gateway node-bridge
+          docker build --file gateway/Dockerfile --tag "sovereignty-gateway:${GITHUB_SHA}" .
+          docker build --file node-bridge/Dockerfile --tag "sovereignty-node-bridge:${GITHUB_SHA}" .
 
       - name: Build image
         shell: bash
