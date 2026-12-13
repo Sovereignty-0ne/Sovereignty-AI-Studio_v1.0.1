@@ -127,7 +127,7 @@ clean:
 		printf '%s\n' 'next=Run make clean-plan, review each candidate, then set OWNER_APPROVED_CA_CLEAN=1 to move them into timestamped archives.' >&2; \
 		exit 5; \
 	fi
-	@stamp="$$(date -u +%Y%m%dT%H%M%SZ)"; \
+	stamp="$(date -u +%Y%m%dT%H%M%SZ)"; \
 	for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
 		case "$path" in *.archive.*) continue ;; esac; \
 		if [ -e "$path" ] || [ -L "$path" ]; then \
