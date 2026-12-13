@@ -45,6 +45,7 @@ function verifyOwnerSession(proof, canonicalOwnerId, requiredCapability, options
   if (typeof payload.session_id !== 'string' || !payload.session_id ||
       typeof payload.identity_id !== 'string' || !payload.identity_id ||
       !Array.isArray(payload.capabilities) ||
+      !payload.capabilities.every((capability) => typeof capability === 'string' && capability.length > 0) ||
       !['offline', 'hybrid', 'online'].includes(payload.mode) ||
       !Number.isSafeInteger(payload.expires_at)) {
     throw new Error('SESSION_PROOF_CLAIMS_INVALID');
@@ -59,7 +60,7 @@ function verifyOwnerSession(proof, canonicalOwnerId, requiredCapability, options
   return Object.freeze({
     session_id: payload.session_id,
     identity_id: payload.identity_id,
-    capabilities: Object.freeze(payload.capabilities.map(String)),
+    capabilities: Object.freeze([...payload.capabilities]),
     branch: typeof payload.branch === 'string' ? payload.branch : null,
     mode: payload.mode,
     expires_at: payload.expires_at
