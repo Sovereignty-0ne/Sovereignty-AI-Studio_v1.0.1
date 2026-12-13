@@ -151,13 +151,7 @@ services:
       - X_BEARER_TOKEN=${X_BEARER_TOKEN:-}
     depends_on: [judge_agent, redis]
 
-  voice_assist_agent:
-    build: {context: ., dockerfile: agents/voice_assist_agent/Dockerfile}
-    restart: unless-stopped
-    expose: ["9007"]
-    environment: [VOICE_ASSIST_PORT=9007, REDIS_URL=redis://redis:6379]
-    depends_on: [judge_agent, redis]
-
+  # VoiceAssistAgent is instantiated in-process by gateway/main.py.
   gateway:
     build: {context: ., dockerfile: gateway/Dockerfile}
     restart: unless-stopped
