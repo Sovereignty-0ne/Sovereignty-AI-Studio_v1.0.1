@@ -312,6 +312,8 @@ pub struct GateCard {
 }
 
 impl GateCard {
+    // Preserve the established public constructor shape used by existing clients.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         gate_name: impl Into<String>,
         stage: Lane,
