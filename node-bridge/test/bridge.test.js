@@ -1,9 +1,37 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { WebSocket } = require('ws');
 
-const { app, server, wss } = require('../server');
+const testLogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'node-bridge-scar-'));
+const testSigningKey = 'test-owner-session-signing-key-32-bytes-minimum';
+process.env.SOVEREIGN_OWNER_ID = 'owner:test';
+process.env.SOVEREIGN_SESSION_SIGNING_KEY = testSigningKey;
+process.env.SCAR_LOG_PATH = path.join(testLogDir, 'bridge.scar.jsonl');
+
+function ownerSession(capabilities, overrides = {}) {
+  const payload = {
+    session_id: 'test-session',
+    identity_id: 'owner:test',
+    capabilities,
+    mode: 'offline',
+    expires_at: Math.floor(Date.now() / 1000) + 300,
+    ...overrides,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = crypto.createHmac('sha256', testSigningKey).update(encoded, 'ascii').digest('base64url');
+  return encoded + '.' + signature;
+}
+
+function ownerHeaders(capabilities) {
+  return { 'X-Sovereignty-Owner-Session': ownerSession(capabilities) };
+}
+
+const { app, server, wss, scarLedger } = require('../server');
 
 let baseUrl;
 
@@ -20,6 +48,7 @@ before(async () => {
 after(async () => {
   for (const c of wss.clients) c.terminate();
   await new Promise((resolve) => server.close(resolve));
+  fs.rmSync(testLogDir, { recursive: true, force: true });
 });
 
 function request(path, opts = {}) {
@@ -54,7 +83,7 @@ describe('Node Bridge – Health', () => {
   });
 
   it('reports offline mode and local CA as the default transport policy', async () => {
-    const r = await request('/api/network/status');
+    const r = await request('/api/network/status', { headers: ownerHeaders(['network.status.read']) });
     assert.equal(r.status, 200);
     assert.equal(r.body.offline_mode, true);
     assert.equal(r.body.network_mode, 'offline');
@@ -74,10 +103,19 @@ describe('Node Bridge – Health', () => {
 });
 
 describe('Node Bridge – Notify', () => {
-  it('rejects missing fields', async () => {
+  it('rejects unauthenticated notification requests', async () => {
     const r = await request('/api/bridge/notify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'test', title: 'No session' }),
+    });
+    assert.equal(r.status, 401);
+  });
+
+  it('rejects missing fields after owner authorization', async () => {
+    const r = await request('/api/bridge/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ownerHeaders(['alerts.broadcast']) },
       body: JSON.stringify({ message: 'no type' }),
     });
     assert.equal(r.status, 400);
@@ -86,19 +124,22 @@ describe('Node Bridge – Notify', () => {
   it('accepts valid payload', async () => {
     const r = await request('/api/bridge/notify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'test', title: 'Hello' }),
+      headers: { 'Content-Type': 'application/json', ...ownerHeaders(['alerts.broadcast']) },
+      body: JSON.stringify({ type: 'test', title: 'Hello', secret: 'must-not-be-broadcast' }),
     });
     assert.equal(r.status, 200);
     assert.equal(r.body.alert.type, 'test');
     assert.equal(r.body.alert.title, 'Hello');
     assert.equal(r.body.alert.severity, 'info');
+    assert.equal(r.body.alert.secret, undefined);
   });
 });
 
 async function connectAlertsWithoutCompression() {
   const addr = server.address();
-  const ws = new WebSocket(`ws://localhost:${addr.port}/ws/alerts`);
+  const ws = new WebSocket(`ws://localhost:${addr.port}/ws/alerts`, {
+    headers: ownerHeaders(['alerts.read', 'alerts.broadcast']),
+  });
   await new Promise((resolve, reject) => {
     ws.once('open', () => {
       if (ws.extensions !== '') {
@@ -151,7 +192,7 @@ describe('Node Bridge – WebSocket', () => {
 
     await request('/api/bridge/notify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...ownerHeaders(['alerts.broadcast']) },
       body: JSON.stringify({ type: 'alert', title: 'Broadcast', severity: 'warning' }),
     });
 
