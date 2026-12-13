@@ -117,7 +117,9 @@ jobs:
       - name: Install minimal test tools
         run: |
           set -Eeuo pipefail
-          python -m pip install --upgrade pip pytest
+          python -m pip install --upgrade pip
+          python -m pip install --disable-pip-version-check -r requirements-ci.txt
+          python -c "from blake3 import blake3; from cryptography.hazmat.primitives import hashes; import nacl, jwt; print('BLAKE3, cryptography, PyNaCl, PyJWT: IMPORT_PASS')"
 
       - name: Coordination import check
         shell: bash
