@@ -10,6 +10,8 @@ import threading
 import pandas as pd
 import joblib
 import subprocess
+import shutil
+import re
 from pathlib import Path
 import json
 from collections import Counter
@@ -22,6 +24,8 @@ import queue
 
 # Global queue for real-time data broadcasting
 eeg_broadcast_queue = queue.Queue(maxsize=50)
+broadcast_queue_full_count = 0
+muse_stream_process = None
 
 # Store for latest EEG data (for polling endpoints)
 latest_eeg_data = {
@@ -31,7 +35,7 @@ latest_eeg_data = {
     'alpha': 0,
     'beta': 0,
     'gamma': 0,
-    'label': 'N/A',
+    'label': 'UNPROVEN',
     'relative': {
         'delta_rel': 0,
         'theta_rel': 0,
@@ -39,7 +43,9 @@ latest_eeg_data = {
         'beta_rel': 0,
         'gamma_rel': 0
     },
-    'artifacts': False
+    'artifacts': None,
+    'artifact_detection_status': 'NOT_IMPLEMENTED',
+    'broadcast_status': 'READY'
 }
 
 # Lock for thread-safe updates
@@ -49,29 +55,32 @@ eeg_data_lock = threading.Lock()
 active_eeg_clients = set()
 
 def broadcast_eeg_data(data_dict):
-    """
-    Broadcast EEG data to all connected SSE clients
-    """
+    """Broadcast without silently discarding previously queued samples."""
+    global broadcast_queue_full_count
     try:
-        # Update latest data
+        payload = dict(data_dict)
+        payload.setdefault("artifact_detection_status", "NOT_IMPLEMENTED")
+        payload.setdefault("artifacts", None)
         with eeg_data_lock:
-            latest_eeg_data.update(data_dict)
-            latest_eeg_data['timestamp'] = datetime.now().isoformat()
-        
-        # Add to broadcast queue (non-blocking)
+            latest_eeg_data.update(payload)
+            latest_eeg_data["timestamp"] = datetime.now().isoformat()
         try:
-            eeg_broadcast_queue.put_nowait(data_dict)
+            eeg_broadcast_queue.put_nowait(payload)
+            with eeg_data_lock:
+                latest_eeg_data["broadcast_status"] = "READY"
+            return True
         except queue.Full:
-            # Remove oldest if queue is full
-            try:
-                eeg_broadcast_queue.get_nowait()
-                eeg_broadcast_queue.put_nowait(data_dict)
-            except:
-                pass
-        
-        return True
-    except Exception as e:
-        print(f"❌ Broadcast error: {e}")
+            broadcast_queue_full_count += 1
+            with eeg_data_lock:
+                latest_eeg_data["broadcast_status"] = "FAIL_RECOVERABLE"
+                latest_eeg_data["broadcast_queue_full_count"] = broadcast_queue_full_count
+            print(
+                "FAIL_RECOVERABLE: EEG broadcast queue is full; no queued sample was evicted. "
+                f"queue_full_count={broadcast_queue_full_count}; raw CSV capture remains the session record."
+            )
+            return False
+    except Exception as exc:
+        print(f"FAIL_RECOVERABLE: EEG broadcast error: {exc}")
         return False
 
 def get_latest_eeg_data():
@@ -80,29 +89,31 @@ def get_latest_eeg_data():
         return latest_eeg_data.copy()
 
 def clear_eeg_broadcast():
-    """Clear broadcast queue"""
-    while not eeg_broadcast_queue.empty():
+    """Clear only queued broadcast messages; never rewrite session files."""
+    while True:
         try:
             eeg_broadcast_queue.get_nowait()
-        except:
+        except queue.Empty:
             break
     with eeg_data_lock:
         latest_eeg_data.update({
-            'timestamp': None,
-            'delta': 0,
-            'theta': 0,
-            'alpha': 0,
-            'beta': 0,
-            'gamma': 0,
-            'label': 'N/A',
-            'relative': {
-                'delta_rel': 0,
-                'theta_rel': 0,
-                'alpha_rel': 0,
-                'beta_rel': 0,
-                'gamma_rel': 0
+            "timestamp": None,
+            "delta": 0,
+            "theta": 0,
+            "alpha": 0,
+            "beta": 0,
+            "gamma": 0,
+            "label": "UNPROVEN",
+            "relative": {
+                "delta_rel": 0,
+                "theta_rel": 0,
+                "alpha_rel": 0,
+                "beta_rel": 0,
+                "gamma_rel": 0
             },
-            'artifacts': False
+            "artifacts": None,
+            "artifact_detection_status": "NOT_IMPLEMENTED",
+            "broadcast_status": "READY"
         })
 
 # ==============================
@@ -114,7 +125,7 @@ streaming_state = {
     'message': '',
     'elapsed_time': 0,
     'total_duration': 0,
-    'current_label': 'N/A',
+    'current_label': 'UNPROVEN',
     'device_connected': False,
     'output_filename': '',
     'student_name': '',
@@ -158,39 +169,56 @@ def normalize_to_relative_powers(delta, theta, alpha, beta, gamma):
     }
 
 def is_artifact(delta, theta, alpha, beta, gamma):
-    """NO ARTIFACT DETECTION - all samples get model predictions!"""
-    return False  # Never mark anything as Unknown
+    """Artifact detection is not implemented; None means unassessed, not clean."""
+    return None
+
 
 def start_muse_stream():
-    """Start muselsl stream automatically."""
-    try:
-        print("🚀 Launching muselsl stream...")
-        
-        # Kill any existing muselsl processes first
-        try:
-            import sys
-            if sys.platform == "win32":
-                os.system('taskkill /f /im muselsl.exe 2>nul')
-                os.system('taskkill /f /im python.exe /fi "WINDOWTITLE eq muselsl*" 2>nul')
-            else:
-                os.system('pkill -f muselsl 2>/dev/null')
-            time.sleep(2)
-        except:
-            pass
-        
-        # Start muselsl stream
-        subprocess.Popen(
-            "muselsl stream",
-            shell=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE
+    """Start and track only the process created by this module."""
+    global muse_stream_process
+    if muse_stream_process is not None and muse_stream_process.poll() is None:
+        print(f"REQUIRE_CONFIRMATION: tracked muselsl process is already running pid={muse_stream_process.pid}.")
+        return muse_stream_process
+
+    executable = shutil.which("muselsl")
+    if executable is None:
+        raise FileNotFoundError(
+            "NOT_CONFIGURED: muselsl executable is not on PATH. Install/configure muselsl, then retry."
         )
-        
-        print("🎧 muselsl stream started successfully!")
-        
-    except Exception as e:
-        print("❌ Could not start muselsl stream:", e)
-        raise
+
+    print("Starting tracked muselsl stream; no unrelated process will be terminated.")
+    muse_stream_process = subprocess.Popen([executable, "stream"])
+    print(f"muselsl process started pid={muse_stream_process.pid}")
+    return muse_stream_process
+
+
+def stop_muse_stream():
+    """Stop only the muselsl process handle created by start_muse_stream."""
+    global muse_stream_process
+    process = muse_stream_process
+    if process is None:
+        return {"status": "NOT_RUN", "reason": "No tracked muselsl process exists."}
+
+    current_code = process.poll()
+    if current_code is None:
+        print(f"Stopping tracked muselsl process pid={process.pid}.")
+        process.terminate()
+        try:
+            current_code = process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            print(f"FAIL_RECOVERABLE: muselsl pid={process.pid} did not stop after terminate; escalating tracked process only.")
+            process.kill()
+            current_code = process.wait(timeout=5)
+
+    muse_stream_process = None
+    print(f"muselsl process exit_code={current_code}")
+    return {"status": "PASS", "exit_code": current_code}
+
+
+def safe_component(value):
+    """Return a path-safe session component without changing the original metadata."""
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value)).strip("._")
+    return cleaned or "unknown"
 
 def bandpower(data, fs, band):
     """Calculate band power using Welch's method"""
@@ -412,135 +440,127 @@ def stream_eeg_data(student_name, teacher_name, arid_no, duration):
         print("📡 Stopping real-time broadcast...")
 
         # ==============================
-        # ML MODEL PROCESSING - NO UNKNOWN LABELS
+        # ML MODEL PROCESSING - unknown or unavailable predictions remain UNPROVEN
         # ==============================
-        try:
-            print("\n🤖 Processing ALL EEG data with ML model - NO Unknown labels!")
-            
-            model_path = Path("RandomForest.pkl")
-            if not model_path.exists():
-                print("❌ Model file 'RandomForest.pkl' not found.")
-                streaming_state['status'] = 'error'
-                streaming_state['message'] = 'Model file not found'
-                return
-                
-            # Load ML model
-            print("✅ Loading ML model...")
-            bundle = joblib.load(str(model_path))
+        model_path = Path("RandomForest.pkl")
+        model = None
+        model_status = "NOT_RUN"
+        label_status = "UNPROVEN"
+        label_counts = Counter()
+        for row in raw_data_buffer:
+            row["Label"] = "UNPROVEN"
 
-            if isinstance(bundle, dict):
-                model = bundle.get("model")
-                scaler = bundle.get("scaler", None)
-                print(f"✅ Model loaded: {type(model).__name__}")
-                if scaler:
-                    print("✅ Scaler loaded")
-            else:
-                model = bundle
-                scaler = None
-                print(f"✅ Model loaded: {type(model).__name__}")
-
-            # Prepare ALL data for model prediction
-            all_data_for_model = []
-            
-            for row in raw_data_buffer:
-                all_data_for_model.append([
-                    row['Delta'],
-                    row['Theta'],
-                    row['Alpha'],
-                    row['Beta'],
-                    row['Gamma']
-                ])
-            
-            print(f"📊 Total samples: {len(all_data_for_model)}")
-            
-            if len(all_data_for_model) > 0:
-                if scaler is not None:
-                    X = scaler.transform(all_data_for_model)
+        if not raw_data_buffer:
+            model_status = "NOT_RUN"
+            label_status = "NOT_RUN"
+            streaming_state["current_label"] = "UNPROVEN"
+            print("NOT_RUN: no EEG samples were captured; no model label is asserted.")
+        elif not model_path.is_file():
+            model_status = "NOT_CONFIGURED"
+            label_status = "UNPROVEN"
+            streaming_state["current_label"] = "UNPROVEN"
+            streaming_state["message"] = "Raw EEG captured; model unavailable; labels remain UNPROVEN."
+            print("NOT_CONFIGURED: RandomForest.pkl is missing; raw EEG is preserved and labels remain UNPROVEN.")
+        else:
+            try:
+                print("Loading the configured EEG model.")
+                bundle = joblib.load(str(model_path))
+                if isinstance(bundle, dict):
+                    model = bundle.get("model")
+                    scaler = bundle.get("scaler")
                 else:
-                    X = all_data_for_model
+                    model = bundle
+                    scaler = None
+                if model is None or not callable(getattr(model, "predict", None)):
+                    raise ValueError("Model bundle does not contain a callable predict method.")
 
-                # Get model predictions for ALL data
-                print("🔮 Running model predictions on ALL samples...")
-                model_predictions = model.predict(X)
+                features = [
+                    [row["Delta"], row["Theta"], row["Alpha"], row["Beta"], row["Gamma"]]
+                    for row in raw_data_buffer
+                ]
+                model_input = scaler.transform(features) if scaler is not None else features
+                predictions = list(model.predict(model_input))
+                if len(predictions) != len(raw_data_buffer):
+                    raise ValueError(
+                        f"Prediction count mismatch: samples={len(raw_data_buffer)} predictions={len(predictions)}"
+                    )
 
-                # Map numeric predictions to labels
                 label_map = {
                     0: "Very Low",
-                    1: "Low", 
+                    1: "Low",
                     2: "Medium",
                     3: "High",
-                    4: "Very High"
+                    4: "Very High",
                 }
+                unknown_count = 0
+                for row, prediction in zip(raw_data_buffer, predictions):
+                    try:
+                        prediction_key = int(prediction)
+                    except (TypeError, ValueError):
+                        prediction_key = None
+                    model_label = label_map.get(prediction_key)
+                    if model_label is None:
+                        row["Label"] = "UNPROVEN"
+                        unknown_count += 1
+                    else:
+                        row["Label"] = model_label
 
-                # Apply model predictions to ALL data - NO Unknown labels!
-                all_labels = []
-                for idx, (row, model_pred) in enumerate(zip(raw_data_buffer, model_predictions)):
-                    model_label = label_map.get(int(model_pred), "Very Low")  # Default to "Very Low" if unknown mapping
-                    row['Label'] = model_label
-                    all_labels.append(model_label)
-                
-                # Calculate final label distribution
-                label_counts = Counter(all_labels)
-                
-                print(f"\n📊 FINAL label distribution (ALL samples labeled):")
-                for label in ["Very Low", "Low", "Medium", "High", "Very High"]:
-                    count = label_counts.get(label, 0)
-                    percentage = (count / len(raw_data_buffer)) * 100
-                    print(f"   {label:10s}: {count:3d} samples ({percentage:5.1f}%)")
-                
-                # Determine most common label
-                if label_counts:
-                    most_common = label_counts.most_common(1)[0][0]
-                    streaming_state['current_label'] = most_common
-                    
-                    # Update latest data with final label
+                label_counts = Counter(row["Label"] for row in raw_data_buffer)
+                known_counts = Counter(
+                    {label: count for label, count in label_counts.items() if label != "UNPROVEN"}
+                )
+                if unknown_count:
+                    model_status = "FAIL_RECOVERABLE"
+                    label_status = "PARTIAL_UNPROVEN"
+                    print(f"FAIL_RECOVERABLE: {unknown_count} model outputs were unmapped and remain UNPROVEN.")
+                else:
+                    model_status = "PASS"
+                    label_status = "PASS"
+
+                if known_counts:
+                    most_common = known_counts.most_common(1)[0][0]
+                    streaming_state["current_label"] = most_common
                     with eeg_data_lock:
-                        latest_eeg_data['label'] = most_common
-                    
-                    print(f"\n🎯 Most common cognitive load: {most_common}")
-                
-                print(f"✅ All {len(raw_data_buffer)} samples labeled successfully!")
-                
-            else:
-                print("⚠️ No data for ML processing")
-                streaming_state['message'] = 'Recording completed (no data)'
-                
-        except Exception as err:
-            print(f"❌ ML processing error: {err}")
-            import traceback
-            traceback.print_exc()
-            
-            # FALLBACK: If ML fails, assign "Medium" to all samples
-            print("🔄 ML failed - assigning 'Medium' to all samples as fallback")
-            for row in raw_data_buffer:
-                row['Label'] = "Medium"
-            
-            streaming_state['current_label'] = "Medium"
-            print(f"✅ Fallback: All {len(raw_data_buffer)} samples labeled as 'Medium'")
+                        latest_eeg_data["label"] = most_common
+                else:
+                    streaming_state["current_label"] = "UNPROVEN"
 
-        # ==============================
-        # REWRITE CSV WITH FINAL LABELS
-        # ==============================
-        print("\n💾 Saving final EEG data with labels...")
-        
-        with open(eeg_filename, 'w', newline='') as file:
-            writer = csv.writer(file)
+                print(
+                    "Model label counts (UNPROVEN retained): "
+                    + json.dumps(dict(label_counts), sort_keys=True)
+                )
+            except Exception as err:
+                model_status = "FAIL_RECOVERABLE"
+                label_status = "UNPROVEN"
+                streaming_state["current_label"] = "UNPROVEN"
+                streaming_state["message"] = "Raw EEG captured; model processing failed; labels remain UNPROVEN."
+                print(f"FAIL_RECOVERABLE: EEG model processing failed: {err}")
+                import traceback
+                traceback.print_exc()
+                for row in raw_data_buffer:
+                    row["Label"] = "UNPROVEN"
+                label_counts = Counter(row["Label"] for row in raw_data_buffer)
+
+        # Write a separate labeled derivative; never rewrite the raw capture.
+        print("\nSaving additive labeled EEG derivative...")
+        labeled_eeg_filename = session_path / f"{safe_component(student_name)}_{safe_component(arid_no)}_EEG_labeled.csv"
+        with open(labeled_eeg_filename, "x", newline="", encoding="utf-8") as labeled_file:
+            writer = csv.writer(labeled_file)
             writer.writerow(["Time", "Delta", "Theta", "Alpha", "Beta", "Gamma", "Label"])
-            
             for row in raw_data_buffer:
                 writer.writerow([
-                    row['Time'],
-                    row['Delta'],
-                    row['Theta'],
-                    row['Alpha'],
-                    row['Beta'],
-                    row['Gamma'],
-                    row['Label']
+                    row["Time"], row["Delta"], row["Theta"], row["Alpha"],
+                    row["Beta"], row["Gamma"], row["Label"]
                 ])
-        
-        file_size = os.path.getsize(eeg_filename)
-        print(f"✅ Final EEG file saved: {eeg_filename} ({file_size} bytes)")
-        print(f"📋 Sample of labels: {[row['Label'] for row in raw_data_buffer[:5]]}...")
+            labeled_file.flush()
+            os.fsync(labeled_file.fileno())
+
+        streaming_state["labeled_output_filename"] = str(labeled_eeg_filename)
+        raw_size = os.path.getsize(eeg_filename)
+        labeled_size = os.path.getsize(labeled_eeg_filename)
+        print(f"PASS: raw EEG preserved: {eeg_filename} ({raw_size} bytes)")
+        print(f"PASS: labeled derivative created: {labeled_eeg_filename} ({labeled_size} bytes)")
+        print(f"Label sample: {[row['Label'] for row in raw_data_buffer[:5]]}")
 
         # ==============================
         # CREATE SESSION METADATA
