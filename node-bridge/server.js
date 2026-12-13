@@ -725,4 +725,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, clients, rootClients, wss: wssAlerts, wssAlerts, wssRoot };
+module.exports = { app, server, clients, rootClients, wss: wssAlerts, wssAlerts, wssRoot, scarLedger };
