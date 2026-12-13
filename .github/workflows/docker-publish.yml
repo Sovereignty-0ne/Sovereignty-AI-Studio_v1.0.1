@@ -100,6 +100,8 @@ jobs:
           POSTGRES_PASSWORD: ci-compose-validation-only
           JWT_SECRET: ci-compose-validation-only
           SECRET_KEY: ci-compose-validation-only
+          SOVEREIGN_OWNER_ID: ci-owner
+          SOVEREIGN_SESSION_SIGNING_KEY: ci-compose-validation-session-key-at-least-32-bytes
           KEYCLOAK_ADMIN_PASSWORD: ci-compose-validation-only
           TLS_CERT: ${{ runner.temp }}/compose-tls/cert.pem
           TLS_KEY: ${{ runner.temp }}/compose-tls/key.pem
@@ -107,6 +109,12 @@ jobs:
         run: |
           set -Eeuo pipefail
           docker compose --profile production --profile keycloak config --quiet
+
+      - name: Build active Docker bridge
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker compose build node-bridge
 
       - name: Build image
         shell: bash
