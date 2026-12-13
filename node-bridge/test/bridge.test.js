@@ -95,10 +95,13 @@ describe('Node Bridge – Health', () => {
     const r = await request('/proxy/fetch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: 'https://example.com/' }),
+      body: JSON.stringify({ url: 'https://example.com/?token=must-not-enter-scar' }),
     });
     assert.equal(r.status, 503);
     assert.equal(r.body.code, 'OFFLINE_NETWORK_BLOCKED');
+    const rawLedger = fs.readFileSync(process.env.SCAR_LOG_PATH, 'utf8');
+    assert.equal(rawLedger.includes('must-not-enter-scar'), false);
+    assert.equal(scarLedger.verifyChain().ok, true);
   });
 });
 
