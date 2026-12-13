@@ -67,7 +67,7 @@ service: ca
 		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"
 		cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"
 		cp -p $(CA_DIR)/serial "$(CA_DIR)/serial.backup.$stamp"
-		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\\n' "$stamp" "$stamp"
+		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\n' "$stamp" "$stamp"
 		openssl ca -batch -config $(CA_CNF) -extensions server_cert -days 90 -in gateone-server.csr -out gateone-server.crt
 		printf 'CSR_PRESERVED=%s\n' 'gateone-server.csr'
 		openssl x509 -in gateone-server.crt -noout -fingerprint -sha384
@@ -88,7 +88,7 @@ client: ca
 		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"
 		cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"
 		cp -p $(CA_DIR)/serial "$(CA_DIR)/serial.backup.$stamp"
-		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\\n' "$stamp" "$stamp"
+		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\n' "$stamp" "$stamp"
 		openssl ca -batch -config $(CA_CNF) -extensions client_cert -days 90 -in keycloak-client.csr -out keycloak-client.crt
 		printf 'CSR_PRESERVED=%s\n' 'keycloak-client.csr'
 		openssl x509 -in keycloak-client.crt -noout -fingerprint -sha384
