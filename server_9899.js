@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════
 // SUPERGROK PIPER TTS + BRIDGE SERVER — Port 9899
-// Production · Zero Cloud · Zero Telemetry · HIPAA Safe
-// Piper TTS (offline) · DuckDuckGo Proxy · Audit Chain · MFA Tokens
+// Local bridge · scoped capabilities · SCAR audit · production readiness unverified
+// Piper TTS · policy-gated public search · SCAR hash chain · OIDC boundary
 // ═══════════════════════════════════════════════════════════════════
 'use strict';
 
@@ -546,7 +546,7 @@ wss.on('connection', (ws, req) => {
     wsId,
     piperReady,
     piperModel: CFG.piperModel,
-    features: ['piper_tts','speak_alert','ddg_proxy','mfa_token','kc_session','audit_export','memory_cards','collab_broadcast','offline_ai','piper_models'],
+    features: ['piper_tts','speak_alert','policy_gated_ddg_proxy','scar_audit_export','identity_scoped_memory','policy_gated_collaboration','offline_ai','piper_models'],
     ts: Date.now(),
   }));
 });
@@ -561,14 +561,13 @@ server.listen(CFG.port, '127.0.0.1', () => {
   console.log(`║  ws://127.0.0.1:${CFG.port}                        ║`);
   console.log(`║  Piper: ${piperReady ? '✅ READY' : '⚠️  NOT FOUND (fallback active)'}              ║`);
   console.log(`║  Audit: ${CFG.auditLog}                     ║`);
-  console.log(`║  Zero Google · Zero Meta · HIPAA Safe          ║`);
+  console.log(`║  No HIPAA compliance claim · OIDC adapter required ║`);
   console.log(`╚══════════════════════════════════════════════════╝\n`);
   audit('SERVER_START', `Port ${CFG.port} · Piper: ${piperReady}`, 'server');
 });
 
 process.on('SIGINT', () => {
   audit('SERVER_STOP', 'SIGINT received', 'server');
-  auditStream.end();
   process.exit(0);
 });
 
