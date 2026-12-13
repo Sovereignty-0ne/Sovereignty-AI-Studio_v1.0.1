@@ -153,19 +153,19 @@ fi
 
 if [[ -n "$previous_target" ]]; then
   if ! ln -s "$previous_target" "$backup_link"; then
-    printf '%s\\n' 'status=FAIL_RECOVERABLE' >&2
-    printf 'reason=Could not preserve previous current-link target at %s.\\n' "$backup_link" >&2
-    printf 'next=Inspect the existing current link and backup path; the prepared release remains at %s and the active pointer is unchanged.\\n' "$release" >&2
+    printf '%s\n' 'status=FAIL_RECOVERABLE' >&2
+    printf 'reason=Could not preserve previous current-link target at %s.\n' "$backup_link" >&2
+    printf 'next=Inspect the existing current link and backup path; the prepared release remains at %s and the active pointer is unchanged.\n' "$release" >&2
     exit 8
   fi
-  printf 'PREVIOUS_RELEASE_BACKUP=%s\\n' "$backup_link"
+  printf 'PREVIOUS_RELEASE_BACKUP=%s\n' "$backup_link"
 fi
 
 next_link="${current}.next.$(date -u +%Y%m%dT%H%M%SZ).$$"
 if ! ln -s "$release" "$next_link"; then
-  printf '%s\\n' 'status=FAIL_RECOVERABLE' >&2
-  printf 'reason=Could not create next release link: %s.\\n' "$next_link" >&2
-  printf 'next=Inspect directory permissions; the prepared release remains at %s and the active pointer is unchanged.\\n' "$release" >&2
+  printf '%s\n' 'status=FAIL_RECOVERABLE' >&2
+  printf 'reason=Could not create next release link: %s.\n' "$next_link" >&2
+  printf 'next=Inspect directory permissions; the prepared release remains at %s and the active pointer is unchanged.\n' "$release" >&2
   exit 8
 fi
 if ! mv -Tf "$next_link" "$current"; then
