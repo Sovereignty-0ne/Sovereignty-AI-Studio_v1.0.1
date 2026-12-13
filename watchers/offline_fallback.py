@@ -33,7 +33,7 @@ _REQUIRED_VERIFIED_CLAIMS = {
     "record_digest",
 }
 _RFC3339_UTC = re.compile(
-    r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$"
 )
 
 
