@@ -44,8 +44,9 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
 const { WebSocket: WsClient, WebSocketServer } = require('ws');
+const { verifyOwnerSession } = require('../backend/integration/session_proof');
+const { createScarLogger } = require('../backend/audit/scar_logger');
 
 // ---------------------------------------------------------------------------
 // Config from environment (sensible defaults for local / iSH)
@@ -54,7 +55,11 @@ const PORT = parseInt(process.env.NODE_BRIDGE_PORT || '9899', 10);
 const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:8002';
 const WEATHER_URL = process.env.WEATHER_URL || 'http://127.0.0.1:8001';
 const GATEWAY_URL = process.env.GATEWAY_URL || 'http://127.0.0.1:9001';
-const EXEC_CODE_TOKEN = process.env.EXEC_CODE_TOKEN || '';
+const OWNER_ID = process.env.SOVEREIGN_OWNER_ID || '';
+const SESSION_SIGNING_KEY = process.env.SOVEREIGN_SESSION_SIGNING_KEY || '';
+const SCAR_LOG_PATH = path.resolve(process.env.SCAR_LOG_PATH ||
+  path.join(process.env.LOG_DIR || path.join(__dirname, 'logs'), 'node-bridge.scar.jsonl'));
+const scarLedger = createScarLogger(SCAR_LOG_PATH);
 const SG_BRIDGE_URL = (process.env.SG_BRIDGE_URL || '').trim();
 const SG_BRIDGE_HTTP_URL = (process.env.SG_BRIDGE_HTTP_URL || (SG_BRIDGE_URL ? SG_BRIDGE_URL.replace(/^ws(s?):\/\//, 'http$1://') : '')).trim();
 const PYTHON_WS_URL = (process.env.SOVEREIGN_PYTHON_WS_URL || SG_BRIDGE_URL || SG_BRIDGE_HTTP_URL.replace(/^http(s?):\/\//, 'ws$1://') || 'ws://127.0.0.1:9897').trim();
@@ -71,6 +76,59 @@ const OFFLINE_MODE = NETWORK_MODE === 'offline';
 const REMOTE_NETWORK_ENABLED = process.env.SG_ENABLE_REMOTE_NETWORK === '1';
 const TLS_MODE = process.env.SG_TLS_MODE || 'local-ca';
 const REMOTE_AUDIT_LOG = [];
+
+function appendScar(action, result, participant, details = {}) {
+  const receipt = scarLedger.append({
+    participant: participant || 'node-bridge',
+    action,
+    policy: 'node-bridge.v1',
+    result,
+    details: { ...details, timestamp_utc: new Date().toISOString() },
+  });
+  if (!receipt.ok) throw new Error('SCAR_APPEND_FAILED:' + receipt.reason);
+  return receipt;
+}
+
+function extractOwnerProof(req) {
+  const header = req.headers && req.headers['x-sovereignty-owner-session'];
+  if (typeof header === 'string' && header) return header;
+  const cookie = String((req.headers && req.headers.cookie) || '');
+  const match = cookie.match(/(?:^|;\\s*)sov_owner_session=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+function requireOwnerCapability(capability) {
+  return (req, res, next) => {
+    if (!OWNER_ID || Buffer.byteLength(SESSION_SIGNING_KEY, 'utf8') < 32) {
+      appendScar('OWNER_SESSION_CONFIGURATION_MISSING', 'UNAVAILABLE', 'anonymous', { capability });
+      return res.status(503).json({
+        status: 'UNAVAILABLE',
+        code: 'OWNER_SESSION_VERIFIER_NOT_CONFIGURED',
+        capability,
+      });
+    }
+    let session;
+    try {
+      session = verifyOwnerSession(
+        extractOwnerProof(req),
+        OWNER_ID,
+        capability,
+        { secret: SESSION_SIGNING_KEY },
+      );
+    } catch (error) {
+      const reason = String(error && error.message || 'OWNER_SESSION_INVALID');
+      appendScar('OWNER_CAPABILITY_DENIED', 'DENY', 'anonymous', { capability, reason });
+      const status = reason === 'OWNER_CAPABILITY_MISSING' ? 403 : 401;
+      return res.status(status).json({ status: 'DENY', code: reason, capability });
+    }
+    req.ownerSession = session;
+    appendScar('OWNER_CAPABILITY_GRANTED', 'ALLOW', session.identity_id, {
+      capability,
+      session_ref: session.session_id,
+    });
+    return next();
+  };
+}
 const LOCAL_NETWORK_ALLOWLIST = new Set(
   (process.env.SG_LOCAL_NETWORK_ALLOWLIST || '').split(',').map((host) => host.trim()).filter(Boolean),
 );
@@ -92,12 +150,19 @@ function networkAllowed(target) {
 }
 
 function recordRemoteAttempt(target, allowed, reason) {
-  REMOTE_AUDIT_LOG.push({
+  const url = target instanceof URL ? target : new URL(String(target));
+  const event = {
     timestamp: new Date().toISOString(),
-    target: String(target),
+    target: url.origin,
     allowed,
     reason,
+  };
+  appendScar('NETWORK_REQUEST_' + (allowed ? 'ALLOWED' : 'DENIED'), allowed ? 'ALLOW' : 'DENY', 'node-bridge', {
+    target_origin: url.origin,
+    reason: String(reason || 'unspecified'),
+    network_mode: NETWORK_MODE,
   });
+  REMOTE_AUDIT_LOG.push(event);
   if (REMOTE_AUDIT_LOG.length > 100) REMOTE_AUDIT_LOG.shift();
 }
 
@@ -194,11 +259,11 @@ function proxyRequest(targetBase, req, res) {
   req.pipe(proxyReq, { end: true });
 }
 
-app.use('/api/v1', (req, res) => proxyRequest(BACKEND_URL, req, res));
+app.use('/api/v1', requireOwnerCapability('api.access'), (req, res) => proxyRequest(BACKEND_URL, req, res));
 app.use('/api/weather', (req, res) => proxyRequest(WEATHER_URL, req, res));
 app.use('/api/forecast', (req, res) => proxyRequest(WEATHER_URL, req, res));
 
-app.post('/ai/:agentId', (req, res) => {
+app.post('/ai/:agentId', requireOwnerCapability('ai.inference'), (req, res) => {
   const agentId = (req.params.agentId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
   if (!agentId) {
     return res.status(400).json({ error: 'Invalid agent ID' });
@@ -273,12 +338,12 @@ app.post('/ai/:agentId', (req, res) => {
   proxyReq.end();
 });
 
-app.use('/api/chat', (req, res) => proxyRequest(GATEWAY_URL, req, res));
-app.use('/api/voice', (req, res) => proxyRequest(GATEWAY_URL, req, res));
-app.use('/api/plugins', (req, res) => proxyRequest(GATEWAY_URL, req, res));
-app.use('/api/judge', (req, res) => proxyRequest(GATEWAY_URL, req, res));
+app.use('/api/chat', requireOwnerCapability('ai.inference'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
+app.use('/api/voice', requireOwnerCapability('voice.command'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
+app.use('/api/plugins', requireOwnerCapability('plugin.execute'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
+app.use('/api/judge', requireOwnerCapability('judge.read'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
 
-app.get('/api/agents/status', async (_req, res) => {
+app.get('/api/agents/status', requireOwnerCapability('health.read'), async (_req, res) => {
   const agents = {
     gateway: { url: GATEWAY_URL, status: 'offline', port: 9001 },
     backend: { url: BACKEND_URL, status: 'offline', port: 8002 },
@@ -365,7 +430,7 @@ app.get('/api/agents/status', async (_req, res) => {
   });
 });
 
-app.get('/api/metrics', (_req, res) => {
+app.get('/api/metrics', requireOwnerCapability('metrics.read'), (_req, res) => {
   const mem = process.memoryUsage();
   res.json({
     uptime_s: process.uptime(),
@@ -377,7 +442,7 @@ app.get('/api/metrics', (_req, res) => {
   });
 });
 
-app.get('/api/bridge/status', (_req, res) => {
+app.get('/api/bridge/status', requireOwnerCapability('health.read'), (_req, res) => {
   res.json({
     service: 'node-bridge',
     status: 'healthy',
@@ -391,7 +456,7 @@ app.get('/api/bridge/status', (_req, res) => {
   });
 });
 
-app.post('/api/bridge/notify', (req, res) => {
+app.post('/api/bridge/notify', requireOwnerCapability('alerts.broadcast'), (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const type = typeof body.type === 'string' ? body.type.trim() : '';
   const title = typeof body.title === 'string' ? body.title.trim() : '';
@@ -461,45 +526,12 @@ function checkRateLimit(req) {
   return bucket.count <= RATE_LIMIT;
 }
 
-app.post('/exec/code', (req, res) => {
-  if (!checkRateLimit(req)) {
-    return res.status(429).json({ error: 'Rate limit exceeded', code: 'RATE_LIMIT' });
-  }
-  if (!ALLOW_UNTRUSTED_CODE_EXEC) {
-    return res.status(403).json({ error: 'Code execution endpoint is disabled' });
-  }
-  if (!EXEC_CODE_TOKEN) {
-    return res.status(403).json({ error: 'Code execution endpoint is not configured' });
-  }
-  const authHeader = req.headers && req.headers.authorization;
-  const bearerPrefix = 'Bearer ';
-  const providedToken = (typeof authHeader === 'string' && authHeader.startsWith(bearerPrefix))
-    ? authHeader.slice(bearerPrefix.length)
-    : '';
-  if (providedToken !== EXEC_CODE_TOKEN) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-  const lang = ((req.body && req.body.lang) || 'node').toLowerCase();
-  const code = (req.body && req.body.code) || '';
-  if (!code) return res.status(400).json({ error: 'No code provided' });
-  if (lang === 'node' || lang === 'javascript' || lang === 'js') {
-    return res.status(400).json({
-      output: '',
-      error: 'JavaScript execution is disabled for security reasons',
-      lang,
-    });
-  }
-  if (lang === 'python' || lang === 'py') {
-    return execFile('python3', ['-c', code], { timeout: 15000, maxBuffer: 512 * 1024 }, (err, stdout, stderr) => {
-      const output = (stdout || '') + (stderr ? '\n[stderr] ' + stderr : '');
-      res.json({
-        output: output || (err ? err.message : '(no output)'),
-        error: err ? err.message : undefined,
-        lang,
-      });
-    });
-  }
-  return res.status(400).json({ error: 'Unsupported lang: ' + lang });
+app.post('/exec/code', (_req, res) => {
+  return res.status(503).json({
+    status: 'UNAVAILABLE',
+    code: 'GOVERNED_EXECUTION_ADAPTER_NOT_CONFIGURED',
+    reason: 'Direct subprocess execution is disabled. A task-bound GateOne/DevAssist execution adapter is required.',
+  });
 });
 
 app.get('/satellite/imagery', (_req, res) => unavailable(res, 'satellite/imagery'));
@@ -508,7 +540,7 @@ app.get('/alerts/live', (_req, res) => {
   res.json({ alerts: [], source: 'node-bridge', timestamp: new Date().toISOString() });
 });
 app.post('/error_ping', (req, res) => {
-  console.error('[error_ping]', JSON.stringify(req.body || {}).slice(0, 500));
+  appendScar('CLIENT_ERROR_REPORTED', 'RECORDED', 'client', { body_present: Boolean(req.body) });
   res.json({ ok: true });
 });
 
