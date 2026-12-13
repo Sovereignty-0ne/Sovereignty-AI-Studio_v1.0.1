@@ -35,7 +35,12 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          if ! command -v rustc >/dev/null 2>&1; then
+          if rustc_path="$(command -v rustc)"; then
+            printf 'RUSTC_PATH=%s\\n' "$rustc_path"
+          else
+            printf '%s\\n' 'status=REQUIRE_INSTALL' >&2
+            printf '%s\\n' 'reason=Rust compiler is not installed on this runner.' >&2
+            printf '%s\\n' 'next=Installing the approved stable Rust toolchain with Clippy via rustup.' >&2
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal -c clippy
           fi
           # shellcheck disable=SC1091
