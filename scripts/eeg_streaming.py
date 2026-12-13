@@ -177,7 +177,7 @@ def start_muse_stream():
                 result = subprocess.run(command, check=False)
                 if result.returncode == 0:
                     print(f"EXISTING_STREAM_STOPPED command={command[0]}")
-                elif result.returncode == 1:
+                elif result.returncode in (1, 128):
                     print(f"NO_MATCHING_PROCESS command={command[0]}")
                 else:
                     raise RuntimeError(
