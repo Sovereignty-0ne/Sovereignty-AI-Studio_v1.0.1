@@ -83,6 +83,8 @@ def scar_log(entry: dict) -> None:
     entry["timestamp"] = time.time()
     with open(SCAR_LOG_PATH, "a", encoding="utf-8") as log_file:
         log_file.write(json.dumps(entry, sort_keys=True) + "\n")
+        log_file.flush()
+        os.fsync(log_file.fileno())
 
 
 # ---------------------------
