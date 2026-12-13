@@ -27,7 +27,7 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic ${auth}" fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
-          git config --unset-all http.extraheader 2>/dev/null || true
+          # The authorization header is scoped to this fetch invocation via git -c; it is not persisted.
           git rev-parse --short HEAD
 
       - name: Select preinstalled Node.js 24
@@ -66,6 +66,9 @@ jobs:
 
       - name: Install exact Node bridge lockfile without lifecycle scripts
         run: npm ci --prefix node-bridge --ignore-scripts --no-audit --no-fund
+
+      - name: Syntax-check dashboard crypto adapters and inline module
+        run: python3 scripts/check_dashboard_crypto_js.py
 
       - name: Validate runtime coherence and execute both Node test suites
         shell: bash
