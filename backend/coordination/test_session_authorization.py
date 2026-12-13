@@ -11,7 +11,7 @@ from backend.coordination.session_authorization import (
 )
 
 
-SECRET = b"test-only-session-authority"
+SECRET = b"test-only-session-authority-key-32-bytes"
 
 
 def make_proof(**overrides):
@@ -64,3 +64,37 @@ def test_session_identity_cannot_be_replaced_by_caller_label():
     auth = verify_session_proof(make_proof(), secret=SECRET, now=1_000_000_000)
     assert auth.identity_id == "builder-001"
     assert auth.session_id != auth.identity_id
+
+
+def test_short_verification_key_is_rejected():
+    with pytest.raises(SessionAuthorizationError, match="verification key unavailable"):
+        verify_session_proof(make_proof(), secret=b"too-short", now=1_000_000_000)
+
+
+def test_extra_proof_segments_are_rejected():
+    with pytest.raises(SessionAuthorizationError, match="malformed"):
+        verify_session_proof(make_proof() + ".extra", secret=SECRET, now=1_000_000_000)
+
+
+def test_non_integer_expiry_claim_is_rejected():
+    with pytest.raises(SessionAuthorizationError, match="expiry"):
+        verify_session_proof(
+            make_proof(expires_at="2000000000"), secret=SECRET, now=1_000_000_000
+        )
+
+
+def test_non_string_capability_claim_is_rejected():
+    with pytest.raises(SessionAuthorizationError, match="capability"):
+        verify_session_proof(
+            make_proof(capabilities=["ai.inference", 7]),
+            secret=SECRET,
+            now=1_000_000_000,
+        )
+
+
+def test_non_object_payload_is_rejected():
+    encoded = base64.urlsafe_b64encode(b"[]").rstrip(b"=").decode()
+    signature = hmac.new(SECRET, encoded.encode("ascii"), hashlib.sha256).digest()
+    signed = base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
+    with pytest.raises(SessionAuthorizationError, match="payload"):
+        verify_session_proof(f"{encoded}.{signed}", secret=SECRET, now=1_000_000_000)
