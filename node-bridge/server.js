@@ -101,7 +101,7 @@ function extractOwnerProof(req) {
 function requireOwnerCapability(capability) {
   return (req, res, next) => {
     if (!OWNER_ID || Buffer.byteLength(SESSION_SIGNING_KEY, 'utf8') < 32) {
-      appendScar('OWNER_SESSION_CONFIGURATION_MISSING', 'UNAVAILABLE', 'anonymous', { capability });
+      appendScar('OWNER_SESSION_CONFIGURATION_MISSING', 'UNAVAILABLE', 'anonymous', { capability, resource: req.path, method: req.method });
       return res.status(503).json({
         status: 'UNAVAILABLE',
         code: 'OWNER_SESSION_VERIFIER_NOT_CONFIGURED',
@@ -118,13 +118,15 @@ function requireOwnerCapability(capability) {
       );
     } catch (error) {
       const reason = String(error && error.message || 'OWNER_SESSION_INVALID');
-      appendScar('OWNER_CAPABILITY_DENIED', 'DENY', 'anonymous', { capability, reason });
+      appendScar('OWNER_CAPABILITY_DENIED', 'DENY', 'anonymous', { capability, reason, resource: req.path, method: req.method });
       const status = reason === 'OWNER_CAPABILITY_MISSING' ? 403 : 401;
       return res.status(status).json({ status: 'DENY', code: reason, capability });
     }
     req.ownerSession = session;
     appendScar('OWNER_CAPABILITY_GRANTED', 'ALLOW', session.identity_id, {
       capability,
+      resource: req.path,
+      method: req.method,
       session_ref: session.session_id,
     });
     return next();
