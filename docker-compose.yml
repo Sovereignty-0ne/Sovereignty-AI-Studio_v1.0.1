@@ -44,6 +44,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deployment environment}
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in deployment environment}
+      SOVEREIGN_OWNER_ID: ${SOVEREIGN_OWNER_ID:?Set SOVEREIGN_OWNER_ID in deployment environment}
+      SOVEREIGN_SESSION_SIGNING_KEY: ${SOVEREIGN_SESSION_SIGNING_KEY:?Set SOVEREIGN_SESSION_SIGNING_KEY in deployment environment}
       SOVEREIGN_MODEL_PATH: ${SOVEREIGN_MODEL_PATH:-/models/sovereign.gguf}
       SOVEREIGN_ONNX_PATH: ${SOVEREIGN_ONNX_PATH:-/models/sovereign.onnx}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:9898}
