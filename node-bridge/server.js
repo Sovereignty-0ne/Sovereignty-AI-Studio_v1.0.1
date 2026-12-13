@@ -251,6 +251,24 @@ function proxyRequest(targetBase, req, res) {
   };
 
   const proxyReq = client.request(options, (proxyRes) => {
+    const resourcePath = new URL(req.originalUrl, 'http://bridge.local').pathname;
+    try {
+      appendScar('UPSTREAM_RESPONSE', proxyRes.statusCode < 400 ? 'COMPLETED' : 'FAILED',
+        req.ownerSession && req.ownerSession.identity_id || 'node-bridge', {
+          resource: resourcePath,
+          method: req.method,
+          status_code: proxyRes.statusCode,
+          session_ref: req.ownerSession && req.ownerSession.session_id || null,
+        });
+    } catch (error) {
+      console.error('[SCAR] upstream response evidence append failed:', error.message);
+      proxyRes.resume();
+      return res.status(503).json({
+        status: 'FAIL',
+        code: 'EVIDENCE_APPEND_FAILED_AFTER_UPSTREAM',
+        upstream_status: proxyRes.statusCode,
+      });
+    }
     res.writeHead(proxyRes.statusCode, proxyRes.headers);
     proxyRes.pipe(res, { end: true });
   });
@@ -309,6 +327,23 @@ app.post('/ai/:agentId', requireOwnerCapability('ai.inference'), (req, res) => {
 
   const client = requestClientFor(url);
   const proxyReq = client.request(options, (proxyRes) => {
+    try {
+      appendScar('AI_PROVIDER_GATEWAY_RESPONSE', proxyRes.statusCode < 400 ? 'COMPLETED' : 'FAILED',
+        req.ownerSession && req.ownerSession.identity_id || 'node-bridge', {
+          resource: '/ai/' + agentId,
+          method: req.method,
+          status_code: proxyRes.statusCode,
+          session_ref: req.ownerSession && req.ownerSession.session_id || null,
+        });
+    } catch (error) {
+      console.error('[SCAR] AI gateway response evidence append failed:', error.message);
+      proxyRes.resume();
+      return res.status(503).json({
+        status: 'FAIL',
+        code: 'EVIDENCE_APPEND_FAILED_AFTER_UPSTREAM',
+        upstream_status: proxyRes.statusCode,
+      });
+    }
     let data = '';
     proxyRes.on('data', (chunk) => { data += chunk; });
     proxyRes.on('end', () => {
@@ -348,6 +383,19 @@ app.use('/api/chat', requireOwnerCapability('ai.inference'), (req, res) => proxy
 app.use('/api/voice', requireOwnerCapability('voice.command'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
 app.use('/api/plugins', requireOwnerCapability('plugin.execute'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
 app.use('/api/judge', requireOwnerCapability('judge.read'), (req, res) => proxyRequest(GATEWAY_URL, req, res));
+
+function requirePlatformCapability(req, res, next) {
+  const routePath = new URL(req.originalUrl, 'http://bridge.local').pathname;
+  const capability = routePath.endsWith('/connect') ? 'platform.connect'
+    : routePath.endsWith('/disconnect') ? 'platform.disconnect'
+      : routePath.endsWith('/send') ? 'platform.send'
+        : null;
+  if (!capability) return res.status(404).json({ error: 'Unknown platform operation' });
+  return requireOwnerCapability(capability)(req, res, next);
+}
+
+app.use('/api/platforms', requirePlatformCapability,
+  (req, res) => proxyRequest(GATEWAY_URL, req, res));
 
 app.get('/api/agents/status', requireOwnerCapability('health.read'), async (_req, res) => {
   const agents = {
