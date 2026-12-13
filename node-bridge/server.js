@@ -608,7 +608,7 @@ server.on('upgrade', (request, socket, head) => {
       appendScar('WEBSOCKET_CAPABILITY_DENIED', 'DENY', 'anonymous', {
         capability: 'alerts.read', reason,
       });
-      socket.write('HTTP/1.1 401 Unauthorized\r\\nConnection: close\\r\\n\\r\\n');
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
     }
