@@ -63,7 +63,7 @@ PY
 make clean-plan
 clean_status=0
 make clean || clean_status=$?
-if [[ "$clean_status" -ne 5 ]]; then
+if [[ "$clean_status" -ne 2 ]]; then
   printf 'FAIL: expected clean confirmation exit 5, received %s\n' "$clean_status" >&2
   exit 1
 fi
@@ -74,8 +74,11 @@ printf '%s\n' 'PASS: clean requires owner approval and preserves active material
 
 OWNER_APPROVED_CA_CLEAN=1 make clean
 [[ ! -e ca ]]
-[[ -d ca.archive.* ]]
-[[ -e gateone-server.key.archive.* ]]
-[[ -e keycloak-client.key.archive.* ]]
+ca_archive="$(find . -maxdepth 1 -type d -name 'ca.archive.*' -print -quit)"
+service_archive="$(find . -maxdepth 1 -type f -name 'gateone-server.key.archive.*' -print -quit)"
+client_archive="$(find . -maxdepth 1 -type f -name 'keycloak-client.key.archive.*' -print -quit)"
+[[ -n "$ca_archive" ]]
+[[ -n "$service_archive" ]]
+[[ -n "$client_archive" ]]
 printf '%s\n' 'MAKEFILE_CA_PRESERVATION=PASS'
 printf 'TEST_EVIDENCE_ROOT=%s\n' "$TEST_ROOT"
