@@ -20,6 +20,15 @@ const TOOL_EXECUTION_TIMEOUT_MS = 8000;
 const TOOL_RESPONSE_MAX_BYTES = 256 * 1024;
 const authorizations = new Map();
 
+function isSha3Digest128(value) {
+  if (typeof value !== 'string' || value.length !== 128) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (!((code >= 48 && code <= 57) || (code >= 97 && code <= 102))) return false;
+  }
+  return true;
+}
+
 const AGREEMENT = Object.freeze({
   protocol: 'devassist420-live-v1',
   authority: 'human-owner',
@@ -192,8 +201,8 @@ async function executeLocalTool(body, proof) {
     const stdoutDigest = crypto.createHash('sha3-512').update(stdout).digest('hex');
     const stderrDigest = crypto.createHash('sha3-512').update(stderr).digest('hex');
     if (result.status === 'success' &&
-        (!/^[a-f0-9]{128}$/.test(result.stdout_sha3_512 || '') ||
-         !/^[a-f0-9]{128}$/.test(result.stderr_sha3_512 || '') ||
+        (!isSha3Digest128(result.stdout_sha3_512) ||
+         !isSha3Digest128(result.stderr_sha3_512) ||
          result.stdout_byte_length !== stdout.length ||
          result.stderr_byte_length !== stderr.length)) {
       throw new Error('DISPATCHER_OUTPUT_PROVENANCE_MISSING');
