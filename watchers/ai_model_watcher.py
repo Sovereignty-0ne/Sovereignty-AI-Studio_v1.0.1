@@ -17,6 +17,10 @@ from typing import Any, Callable, Mapping
 
 from ai_core.model_registry import ModelRegistryDocument, RegistryValidationError
 from sovereign.scar.ledger import EventClass
+from watchers.offline_fallback import (
+    OfflineFallbackDenied,
+    verify_offline_fallback_policy,
+)
 
 log = logging.getLogger("watchers.ai_model")
 EVENT_CHANNELS = ("ai_chat", "ai_response", "model_error")
@@ -40,6 +44,7 @@ class AIModelWatcher:
         *,
         authorization_verifier: Callable[[Mapping[str, Any], str], Mapping[str, Any]] | None = None,
         review_verifier: Callable[[Mapping[str, Any], str], Mapping[str, Any]] | None = None,
+        fallback_approval_verifier: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         if bus is None or registry_provider is None or scar is None:
@@ -51,6 +56,7 @@ class AIModelWatcher:
         self._bus, self._model_fixer = bus, model_fixer
         self._registry_provider, self._scar = registry_provider, scar
         self._authorization_verifier, self._review_verifier = authorization_verifier, review_verifier
+        self._fallback_approval_verifier = fallback_approval_verifier
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._started = False
         self._model_usage: dict[str, int] = {}
@@ -286,6 +292,8 @@ class AIModelWatcher:
         if not isinstance(request, Mapping):
             raise ModelRoutingDenied("request must be an object")
         self._require_durable_scar()
+        if request.get("route") == "offline_fallback":
+            return self._select_offline_fallback(request)
         if not self._cache_is_fresh() or self._registry is None:
             raise ModelRoutingDenied("no fresh verified model registry")
         requested = request.get("model_id")
@@ -316,6 +324,59 @@ class AIModelWatcher:
                      "version": model.version, "version_status": model.version_status},
         )
         return model.model_id
+
+    def _select_offline_fallback(self, request: Mapping[str, Any]) -> str:
+        """Activate only a separately approved company fallback under offline state."""
+        try:
+            fallback = verify_offline_fallback_policy(
+                request.get("offline_fallback_policy"),
+                runtime_condition=request.get("runtime_condition", ""),
+                approval_record_verifier=self._fallback_approval_verifier,
+                now=self._now(),
+            )
+        except OfflineFallbackDenied as exc:
+            raise ModelRoutingDenied(f"offline fallback denied: {exc}") from exc
+
+        if self._registry is not None and any(
+            item.model_id == fallback.model_id for item in self._registry.models
+        ):
+            raise ModelRoutingDenied(
+                "offline fallback identity must remain separate from the live provider registry"
+            )
+
+        self._authorize(request, fallback.model_id)
+        self._review(request, fallback.model_id)
+        self._append(
+            "MODEL_FALLBACK_ACTIVATED",
+            actor=fallback.approved_by,
+            event_class=EventClass.POLICY,
+            payload={
+                "policy_id": fallback.policy_id,
+                "policy_version": fallback.policy_version,
+                "approval_id": fallback.approval_id,
+                "approved_by": fallback.approved_by,
+                "approved_at_utc": fallback.approved_at_utc,
+                "approval_record_ref": fallback.approval_record_ref,
+                "approval_record_digest": fallback.record_digest,
+                "condition": fallback.condition,
+                "model_id": fallback.model_id,
+                "gate_approval_id": request.get("approval_id"),
+            },
+        )
+        self._append(
+            "MODEL_SELECTED",
+            actor=fallback.model_id,
+            event_class=EventClass.ROUTING,
+            payload={
+                "model_id": fallback.model_id,
+                "route_class": "company_offline_fallback",
+                "policy_id": fallback.policy_id,
+                "policy_version": fallback.policy_version,
+                "approval_id": fallback.approval_id,
+                "approved_at_utc": fallback.approved_at_utc,
+            },
+        )
+        return fallback.model_id
 
     def record_inference_started(self, model_id: str, request_id: str) -> None:
         if not model_id or not request_id:
