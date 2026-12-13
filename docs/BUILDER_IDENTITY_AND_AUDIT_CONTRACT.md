@@ -105,7 +105,7 @@ Voice is an accessibility and command-input surface, not an identity provider.
 - The resulting verified principal is bound server-side to the session; client-supplied identity fields are ignored.
 - Voice commands that request privileged actions produce a confirmation step showing the exact resource, action, scope, and consequence.
 
-The current bridge does not yet have a verified OIDC session adapter. Its privileged endpoints therefore remain unavailable until that adapter is implemented and tested. The bridge no longer treats random bearer tokens as MFA or stores arbitrary client-supplied Keycloak session payloads.
+The active Node bridge and the AI gateway now both verify the same HMAC-signed owner-session proof and exact capability claims. This is session authorization, not proof that a user owns a GitHub account; GitHub still evaluates repository permissions at its own boundary. A production session issuer that binds Keycloak/OIDC authentication and GateOne approval into these proofs is NOT CONFIGURED yet, so production owner sessions cannot be issued end-to-end by this repository. The bridge no longer treats random bearer tokens as MFA or stores arbitrary client-supplied Keycloak session payloads.
 
 ## 6. Three isolated memory and evidence domains
 
@@ -155,10 +155,10 @@ Git branches can represent workflow or visibility projections, but branch names 
 
 | Area | Current state |
 |---|---|
-| Voice password prompt removed | Code changed; CI verification pending |
+| Voice password prompt removed | Code changed; CI verification pending |\n| Voice input | Structured text commands only; microphone capture / speech-to-text NOT_IMPLEMENTED |\n| Voice output | pyttsx3 TTS dependency and eSpeak engine added to gateway image; Docker build verification pending |\n| Gateway startup | Automatic example provider prompt and demo wizard removed |
 | Spoken username/role login | No longer grants or claims authentication; code changed |
 | Bridge audit chain | Connected to existing SCAR logger; CI verification pending |
-| Docker bridge HTTP routes | HMAC-signed owner-session proof and exact capability checked; CI verification pending |\n| Docker bridge session issuer | NOT CONFIGURED; verifier exists, but no production issuer bound to GateOne / OIDC yet |\n| Docker bridge WebSocket alerts | Signed alerts.read handshake; alerts.broadcast capability required; CI verification pending |\n| Docker build wiring | Compose now builds the root context and includes the shared verifier + SCAR modules; image build NOT_RUN |\n| Direct subprocess execution | Disabled until task-bound GateOne/DevAssist execution adapter exists |
+| Docker bridge HTTP routes | HMAC-signed owner-session proof and exact capability checked; CI verification pending |\n| Docker bridge session issuer | NOT CONFIGURED; verifier exists, but no production issuer bound to GateOne / OIDC yet |\n| Gateway authorization | Re-verifies owner ID and route capability; CI verification pending |\n| Docker bridge WebSocket alerts | Signed alerts.read handshake; alerts.broadcast capability required; CI verification pending |\n| Docker build wiring | Compose now builds the root context and includes the shared verifier + SCAR modules; image build NOT_RUN |\n| Direct subprocess execution | Disabled until task-bound GateOne/DevAssist execution adapter exists |
 | MFA | Disabled until a real identity-provider challenge adapter exists |
 | Keycloak session persistence | Disabled in the bridge until a verified session adapter exists |
 | Legacy bridge memory partitioning | Owner-private / Living Room keys are identity-scoped; in-memory storage remains non-durable and the legacy bridge is not the Compose entry point |
