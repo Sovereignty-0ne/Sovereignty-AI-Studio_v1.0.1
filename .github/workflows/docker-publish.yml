@@ -114,7 +114,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          docker compose build node-bridge
+          docker compose build gateway node-bridge
 
       - name: Build image
         shell: bash
