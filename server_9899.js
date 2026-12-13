@@ -363,7 +363,7 @@ wss.on('connection', (ws, req) => {
         }
       }
       const verification = scarLedger.verifyChain();
-      const lines = raw.split('\\n').filter(Boolean).slice(-100);
+      const lines = raw.split('\n').filter(Boolean).slice(-100);
       ws.send(JSON.stringify({
         type: 'audit_data',
         integrity: verification.ok ? 'CHAIN_OK' : 'CHAIN_BROKEN',
