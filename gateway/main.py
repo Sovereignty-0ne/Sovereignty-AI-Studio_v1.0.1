@@ -130,38 +130,8 @@ def _create_app(judge: JudgeAgent) -> web.Application:
     return app
 
 
-# ---------------------------------------------------------------------------
-# Example task pipeline
-# ---------------------------------------------------------------------------
-
-async def _example_pipeline(
-    judge: JudgeAgent,
-    ai_router: AIRouterAgent,
-    plugin_agent: PluginAgent,
-    voice_assist: VoiceAssistAgent,
-) -> None:
-    """Demonstrate all agents cooperating through the Judge."""
-    logger.info("=== Running example pipeline ===")
-
-    # 1. Voice wizard — walk through all wizard steps
-    from agents.voice_assist_agent.voice_manager import _WIZARD_STEPS
-    for _ in range(len(_WIZARD_STEPS)):
-        resp = await voice_assist.handle_command({"command": "wizard_step", "payload": {}})
-        logger.info("Voice wizard: %s", resp["text"])
-
-    # 2. Plugin discovery
-    discovered = plugin_agent.discover()
-    logger.info("Discovered plugins: %s", discovered)
-
-    # 3. AI routing (will fail gracefully if no API keys are set)
-    if os.getenv("OPENAI_API_KEY") or os.getenv("ANTHROPIC_API_KEY") or os.getenv("XAI_API_KEY"):
-        success, result = await ai_router.route(
-            {"prompt": "Hello from Sovereignty AI!", "task_type": "creative"}
-        )
-        logger.info("AI router result: success=%s", success)
-
-    logger.info("=== Pipeline complete ===")
-
+# Startup is deliberately side-effect free: no demo task, provider prompt,
+# plugin execution, or voice wizard is run without an explicit owner request.
 
 # ---------------------------------------------------------------------------
 # Main entry point
@@ -193,14 +163,6 @@ async def main() -> None:
 
     # Start event bus in background
     bus_task = asyncio.create_task(event_bus.process_events(), name="event-bus")
-
-    # Run example pipeline
-    await _example_pipeline(
-        judge,
-        _app["ai_router"],
-        plugin_agent,
-        _app["voice_assist"],
-    )
 
     # Start HTTP server
     runner = web.AppRunner(_app)
