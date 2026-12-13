@@ -122,9 +122,9 @@ clean-plan:
 # Reversible archive only. No recursive deletion; explicit owner approval is required.
 clean:
 	@if [ "$${OWNER_APPROVED_CA_CLEAN:-0}" != "1" ]; then \
-		printf '%s\\n' 'status=REQUIRE_CONFIRMATION' >&2; \
-		printf '%s\\n' 'reason=This target archives CA private keys, CA database state, certificates, and CSRs.' >&2; \
-		printf '%s\\n' 'next=Run make clean-plan, review each candidate, then set OWNER_APPROVED_CA_CLEAN=1 to move them into timestamped archives.' >&2; \
+		printf '%s\n' 'status=REQUIRE_CONFIRMATION' >&2; \
+		printf '%s\n' 'reason=This target archives CA private keys, CA database state, certificates, and CSRs.' >&2; \
+		printf '%s\n' 'next=Run make clean-plan, review each candidate, then set OWNER_APPROVED_CA_CLEAN=1 to move them into timestamped archives.' >&2; \
 		exit 5; \
 	fi
 	stamp="$$(date -u +%Y%m%dT%H%M%SZ)"
@@ -135,8 +135,8 @@ clean:
 		if [ -e "$$path" ] || [ -L "$$path" ]; then
 			archive="$$path.archive.$$stamp"
 			if [ -e "$$archive" ] || [ -L "$$archive" ]; then
-				printf 'FAIL_RECOVERABLE: archive destination already exists: %s\\n' "$$archive" >&2
-				printf '%s\\n' 'next=Choose a new archive timestamp or inspect the existing archive; no paths were moved.' >&2
+				printf 'FAIL_RECOVERABLE: archive destination already exists: %s\n' "$$archive" >&2
+				printf '%s\n' 'next=Choose a new archive timestamp or inspect the existing archive; no paths were moved.' >&2
 				exit 6
 			fi
 			paths+=("$$path")
@@ -145,9 +145,9 @@ clean:
 	done
 	for i in "$${!paths[@]}"; do
 		if ! mv -- "$${paths[$$i]}" "$${archives[$$i]}"; then
-			printf 'FAIL_RECOVERABLE: could not archive %s to %s\\n' "$${paths[$$i]}" "$${archives[$$i]}" >&2
-			printf '%s\\n' 'next=Inspect the visible move error; previously archived paths remain preserved and the remaining paths were not moved.' >&2
+			printf 'FAIL_RECOVERABLE: could not archive %s to %s\n' "$${paths[$$i]}" "$${archives[$$i]}" >&2
+			printf '%s\n' 'next=Inspect the visible move error; previously archived paths remain preserved and the remaining paths were not moved.' >&2
 			exit 7
 		fi
-		printf 'ARCHIVED=%s\\n' "$${archives[$$i]}"
+		printf 'ARCHIVED=%s\n' "$${archives[$$i]}"
 	done
