@@ -125,7 +125,7 @@ function requireOwnerCapability(capability) {
     req.ownerSession = session;
     appendScar('OWNER_CAPABILITY_GRANTED', 'ALLOW', session.identity_id, {
       capability,
-      resource: req.path,
+      resource: new URL(req.originalUrl, 'http://bridge.local').pathname,
       method: req.method,
       session_ref: session.session_id,
     });
