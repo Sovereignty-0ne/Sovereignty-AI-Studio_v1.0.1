@@ -94,7 +94,7 @@ def main() -> int:
         return 4
     try:
         with args.output.open("x", encoding="utf-8") as output_file:
-            output_file.write(json.dumps(attestation, sort_keys=True, indent=2) + "\\n")
+            output_file.write(json.dumps(attestation, sort_keys=True, indent=2) + "\n")
     except FileExistsError:
         print("status=FAIL_RECOVERABLE", file=sys.stderr)
         print(f"reason=Refusing to overwrite existing attestation: {args.output}", file=sys.stderr)
