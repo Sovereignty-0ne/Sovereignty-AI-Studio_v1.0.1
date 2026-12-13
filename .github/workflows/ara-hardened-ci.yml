@@ -88,6 +88,10 @@ jobs:
         shell: bash
         run: bash scripts/enforce-owner-execution-policy.sh verify
 
+      - name: Verify immutable deployment staging and append-only receipts
+        shell: bash
+        run: bash tests/test_deploy_sovereign.sh
+
       - name: Validate local-state contract
         shell: bash
         run: bash scripts/validate-local-state.sh
