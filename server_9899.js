@@ -29,10 +29,6 @@ const CFG = {
   // Rate limiting
   rateWindow: 60000,   // 1 min
   rateLimit:  30,      // max 30 msgs/min per connection
-  // Token store for MFA
-  tokens: new Map(),
-  // Session store (KC offline_access tokens)
-  sessions: new Map(),
 };
 
 // ─── SCAR Audit Logger ───────────────────────────────────────────────
@@ -203,44 +199,8 @@ function aiProxy(agent, payload) {
   });
 }
 
-// ─── MFA Token Generator ─────────────────────────────────────────────
-function generateMFAToken(role, name) {
-  const token = crypto.randomBytes(32).toString('hex');
-  const entry = {
-    token,
-    role, name,
-    created: Date.now(),
-    expires: Date.now() + 300000, // 5 min
-    used: false,
-  };
-  CFG.tokens.set(token, entry);
-  audit('MFA_TOKEN_GEN', `Role: ${role} Name: ${name}`, 'server');
-  // Auto-expire
-  setTimeout(() => CFG.tokens.delete(token), 300000);
-  return token;
-}
-
-function verifyMFAToken(token) {
-  const entry = CFG.tokens.get(token);
-  if (!entry) return { ok: false, reason: 'not found' };
-  if (Date.now() > entry.expires) { CFG.tokens.delete(token); return { ok: false, reason: 'expired' }; }
-  if (entry.used) return { ok: false, reason: 'already used' };
-  entry.used = true;
-  audit('MFA_TOKEN_USED', `Role: ${entry.role}`, 'server');
-  return { ok: true, role: entry.role, name: entry.name };
-}
-
-// ─── Keycloak Session Persistence ────────────────────────────────────
-function saveKCSession(wsId, data) {
-  CFG.sessions.set(wsId, { ...data, savedAt: Date.now() });
-  audit('KC_SESSION_SAVE', `ws_id: ${wsId}`, wsId);
-}
-function loadKCSession(wsId) {
-  const s = CFG.sessions.get(wsId);
-  if (!s) return null;
-  if (Date.now() > s.tokenExp) { CFG.sessions.delete(wsId); return null; }
-  return s;
-}
+// MFA and Keycloak session lifecycle are deliberately not implemented here.
+// A random bearer token is not MFA; OIDC owns token issuance and revocation.
 
 // ─── WebSocket Server ─────────────────────────────────────────────────
 const server = http.createServer((req, res) => {
@@ -380,31 +340,37 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── KC SESSION SAVE ───────────────────────────────────────────
-    if (type === 'kc_save') {
-      if (!requireIdentityCapability('identity.session.manage')) return;
-      saveKCSession(wsId, msgData || {});
-      ws.send(JSON.stringify({ type: 'kc_saved', wsId }));
-      return;
-    }
-
-    // ── KC SESSION LOAD ───────────────────────────────────────────
-    if (type === 'kc_load') {
-      if (!requireIdentityCapability('identity.session.read')) return;
-      const session = loadKCSession(wsId);
-      ws.send(JSON.stringify({ type: 'kc_session', session }));
+    // ── OIDC SESSION LIFECYCLE ─────────────────────────────────────
+    if (type === 'kc_save' || type === 'kc_load') {
+      audit('IDENTITY_SESSION_ADAPTER_UNAVAILABLE', type, wsId);
+      ws.send(JSON.stringify({
+        type: 'error',
+        code: 'IDENTITY_SESSION_ADAPTER_NOT_CONFIGURED',
+        reason: 'The bridge does not persist or accept bearer tokens. Session lifecycle belongs to the verified OIDC adapter.',
+      }));
       return;
     }
 
     // ── AUDIT EXPORT ──────────────────────────────────────────────
     if (type === 'audit_export') {
       if (!requireIdentityCapability('audit.read')) return;
-      try {
-        const logs = fs.readFileSync(CFG.auditLog, 'utf8').split('\n').filter(Boolean).slice(-100);
-        ws.send(JSON.stringify({ type: 'audit_data', logs: logs.map(l=>{try{return JSON.parse(l);}catch{return l;}}) }));
-      } catch(e) {
-        ws.send(JSON.stringify({ type: 'audit_data', logs: [] }));
+      let raw = '';
+      try { raw = fs.readFileSync(CFG.auditLog, 'utf8'); }
+      catch (error) {
+        if (error.code !== 'ENOENT') {
+          ws.send(JSON.stringify({ type: 'audit_data', integrity: 'READ_ERROR', error: error.code || 'READ_FAILED', raw: '' }));
+          return;
+        }
       }
+      const verification = scarLedger.verifyChain();
+      const lines = raw.split('\\n').filter(Boolean).slice(-100);
+      ws.send(JSON.stringify({
+        type: 'audit_data',
+        integrity: verification.ok ? 'CHAIN_OK' : 'CHAIN_BROKEN',
+        verification,
+        logs: lines.map(line => { try { return JSON.parse(line); } catch { return { raw_line: line, parse_error: true }; } }),
+        raw_available: raw.length > 0,
+      }));
       return;
     }
 
@@ -514,21 +480,35 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── MEMORY CARDS (cross-session AI context handoff) ────────────
+    // ── MEMORY CARDS (identity- and vault-scoped) ──────────────────
     if (type === 'memory_save') {
       if (!requireIdentityCapability('memory.write')) return;
-      const key = (msg.role||'anon') + '_' + (msg.user||'anon');
-      if (!memStore[key]) memStore[key]=[];
-      memStore[key].unshift({ ts:Date.now(), title:msg.title||'', content:msg.content||'' });
-      if (memStore[key].length>100) memStore[key]=memStore[key].slice(0,100);
-      audit('MEMORY_SAVE', (msg.title||'').slice(0,40), wsId);
-      ws.send(JSON.stringify({ type:'memory_saved', key }));
+      const identity = ws.identityContext;
+      const vaultId = msg.vault_id || 'owner-private';
+      if (!['owner-private', 'living-room'].includes(vaultId)) {
+        ws.send(JSON.stringify({ type: 'error', code: 'INVALID_VAULT_ID' }));
+        return;
+      }
+      if (vaultId === 'living-room' && !requireIdentityCapability('memory.share')) return;
+      const key = identity.subject_id + ':' + vaultId;
+      if (!memStore[key]) memStore[key] = [];
+      memStore[key].unshift({ ts: Date.now(), title: String(msg.title || ''), content: String(msg.content || '') });
+      if (memStore[key].length > 100) memStore[key] = memStore[key].slice(0, 100);
+      audit('MEMORY_SAVE', 'vault:' + vaultId, wsId);
+      ws.send(JSON.stringify({ type: 'memory_saved', vault_id: vaultId }));
       return;
     }
     if (type === 'memory_get') {
       if (!requireIdentityCapability('memory.read')) return;
-      const key = (msg.role||'anon') + '_' + (msg.user||'anon');
-      ws.send(JSON.stringify({ type:'memory_result', cards:(memStore[key]||[]).slice(0,10) }));
+      const identity = ws.identityContext;
+      const vaultId = msg.vault_id || 'owner-private';
+      if (!['owner-private', 'living-room'].includes(vaultId)) {
+        ws.send(JSON.stringify({ type: 'error', code: 'INVALID_VAULT_ID' }));
+        return;
+      }
+      if (vaultId === 'living-room' && !requireIdentityCapability('memory.share')) return;
+      const key = identity.subject_id + ':' + vaultId;
+      ws.send(JSON.stringify({ type: 'memory_result', vault_id: vaultId, cards: (memStore[key] || []).slice(0, 10) }));
       return;
     }
 
