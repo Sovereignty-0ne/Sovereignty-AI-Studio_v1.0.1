@@ -33,18 +33,18 @@ jobs:
           git checkout --detach FETCH_HEAD
           git rev-parse --short HEAD
 
-      - name: Run real BLAKE3 and ML-DSA-87 regression gates
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 -m pytest -q tests/test_crypto_realness.py
-
       - name: Install canonical Python cryptography and test dependencies
         shell: bash
         run: |
           set -Eeuo pipefail
           python3 -m pip install --disable-pip-version-check -r requirements-ci.txt
           python3 -c "from blake3 import blake3; from cryptography.hazmat.primitives import hashes; import nacl, jwt; print('BLAKE3, cryptography, PyNaCl, PyJWT: IMPORT_PASS')"
+
+      - name: Run real BLAKE3 and ML-DSA-87 regression gates
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 -m pytest -q tests/test_crypto_realness.py
 
       - name: Run assistant model watcher SCAR integration tests
         shell: bash
