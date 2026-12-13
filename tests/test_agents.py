@@ -367,3 +367,32 @@ class TestEventBus:
         from event_bus.bus import _local_queue
         await event_bus.send_event("any_agent", {"x": 1})
         assert not _local_queue.empty()
+
+
+    @pytest.mark.asyncio
+    async def test_login_never_grants_access_from_spoken_username_or_role(self):
+        for payload in (
+            {"username": "Appel420"},
+            {"username": "root", "role": "Superadmin"},
+            {"username": "developer", "role": "Developer"},
+        ):
+            resp = await self.agent.handle_command(
+                {"command": "login", "payload": payload}
+            )
+            text = resp["text"].lower()
+            assert "cannot authenticate" in text
+            assert "identity provider" in text
+            assert "github" in text
+
+    @pytest.mark.asyncio
+    async def test_wizard_never_requests_spoken_password(self):
+        responses = []
+        for _ in range(4):
+            resp = await self.agent.handle_command(
+                {"command": "wizard_step", "payload": {}}
+            )
+            responses.append(resp["text"].lower())
+        combined = " ".join(responses)
+        assert "do not speak credentials" in combined
+        assert "voice input never captures passwords" in combined
+        assert "authorized session" in combined
