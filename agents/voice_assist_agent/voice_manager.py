@@ -1,22 +1,15 @@
-"""Voice Assist Agent — accessibility-first voice command handler.
+"""Voice Assist Agent — accessible text-command and TTS handler.
 
-Designed for hands-free operation by users with mobility challenges.  The
-agent:
-- Listens for voice commands over a WebSocket connection from the gateway
-- Converts commands to actions (navigate, describe, login, wizard steps)
-- Synthesises speech responses via pyttsx3 (falls back to text only)
-- Guides users through a hands-free setup wizard, login flow, and
-  dashboard narration
+The gateway passes structured command text to this agent. It can navigate,
+describe dashboard sections, and return synthesized speech via pyttsx3 when
+the runtime audio engine is installed. It does not capture microphone audio
+or perform speech-to-text; those capabilities are not wired into this service.
 
-WebSocket message protocol
---------------------------
-Incoming (client → agent):
-
+Incoming command object:
     {"command": "describe_dashboard" | "login" | "navigate" | "wizard_step",
      "payload": {...}}
 
-Outgoing (agent → client):
-
+Outgoing response object:
     {"type": "voice_response", "text": str, "audio_b64": str | null}
 """
 
