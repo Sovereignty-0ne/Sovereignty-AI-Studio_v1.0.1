@@ -64,6 +64,10 @@ service: ca
 		exit 5
 	else
 		openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout gateone-server.key -out gateone-server.csr -nodes -config $(CA_CNF) -reqexts server_cert
+		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"
+		cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"
+		cp -p $(CA_DIR)/serial "$(CA_DIR)/serial.backup.$stamp"
+		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\\n' "$stamp" "$stamp"
 		openssl ca -batch -config $(CA_CNF) -extensions server_cert -days 90 -in gateone-server.csr -out gateone-server.crt
 		printf 'CSR_PRESERVED=%s\n' 'gateone-server.csr'
 		openssl x509 -in gateone-server.crt -noout -fingerprint -sha384
@@ -81,6 +85,10 @@ client: ca
 		exit 5
 	else
 		openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout keycloak-client.key -out keycloak-client.csr -nodes -config $(CA_CNF) -reqexts client_cert
+		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"
+		cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"
+		cp -p $(CA_DIR)/serial "$(CA_DIR)/serial.backup.$stamp"
+		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\\n' "$stamp" "$stamp"
 		openssl ca -batch -config $(CA_CNF) -extensions client_cert -days 90 -in keycloak-client.csr -out keycloak-client.crt
 		printf 'CSR_PRESERVED=%s\n' 'keycloak-client.csr'
 		openssl x509 -in keycloak-client.crt -noout -fingerprint -sha384
@@ -105,11 +113,11 @@ fingerprint: ca
 
 clean-plan:
 	@printf '%s\n' 'status=PLAN'
-	@for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
+	for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
 		case "$path" in *.archive.*) continue ;; esac; \
 		if [ -e "$path" ] || [ -L "$path" ]; then printf 'ARCHIVE_CANDIDATE=%s\n' "$path"; fi; \
 	done
-	@printf '%s\n' 'next=Review the archive candidates; no files were changed.'
+	printf '%s\n' 'next=Review the archive candidates; no files were changed.'
 
 # Reversible archive only. No recursive deletion; explicit owner approval is required.
 clean:
