@@ -159,6 +159,8 @@ services:
     environment:
       - GATEWAY_PORT=9001
       - REDIS_URL=redis://redis:6379
+      - SOVEREIGN_OWNER_ID=${SOVEREIGN_OWNER_ID:?Set SOVEREIGN_OWNER_ID in deployment environment}
+      - SOVEREIGN_SESSION_SIGNING_KEY=${SOVEREIGN_SESSION_SIGNING_KEY:?Set SOVEREIGN_SESSION_SIGNING_KEY in deployment environment}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - XAI_API_KEY=${XAI_API_KEY:-}
