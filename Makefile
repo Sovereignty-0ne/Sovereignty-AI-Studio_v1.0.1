@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := all
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
+.ONESHELL:
 
 CA_DIR := ca
 CA_KEY := $(CA_DIR)/private/ca.key
