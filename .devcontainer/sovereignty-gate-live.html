@@ -432,8 +432,21 @@ if [ "${SG_ALLOW_GITHUB_SYNC:-0}" != "1" ]; then
 fi
 
 [ -z "${SG_EVIDENCE_REPO:-}" ] && { echo "SG_EVIDENCE_REPO not set. Abort." >&2; exit 1; }
-command -v gh &>/dev/null || { echo "'gh' not installed. Abort." >&2; exit 1; }
-gh auth status &>/dev/null || { echo "'gh' not authenticated. Run: gh auth login" >&2; exit 1; }
+if gh_path="$(command -v gh)"; then
+  printf 'GH_PATH=%s\\n' "$gh_path"
+else
+  printf '%s\\n' "FAIL_RECOVERABLE: gh CLI is not installed." >&2
+  printf '%s\\n' "next=Install the GitHub CLI, then rerun this gate." >&2
+  exit 1
+fi
+if gh auth status; then
+  printf '%s\\n' 'GH_AUTH=PASS'
+else
+  auth_status=$?
+  printf '%s\\n' "FAIL_RECOVERABLE: gh authentication check failed." >&2
+  printf '%s\\n' "next=Run gh auth login with the intended GitHub identity, then rerun." >&2
+  exit "$auth_status"
+fi
 
 echo "==> Uploading hash-only evidence to ${SG_EVIDENCE_REPO}"
 gh api --method PUT -H "Accept: application/vnd.github+json" \
