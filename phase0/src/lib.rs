@@ -56,8 +56,19 @@ fn canonical_event_bytes(e: &AuditEvent) -> Vec<u8> {
         &e.reason, e.timestamp, &e.previous_hash
     )).expect("audit event serialization must be infallible")
 }
+fn digest_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(&mut output, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    output
+}
+
 fn event_hash(e: &AuditEvent) -> String {
-    let mut h = Sha256::new(); h.update(canonical_event_bytes(e)); format!("{:x}", h.finalize())
+    let mut h = Sha256::new();
+    h.update(canonical_event_bytes(e));
+    digest_hex(&h.finalize())
 }
 
 #[derive(Default)]
@@ -425,7 +436,7 @@ impl Receipt {
             hasher.update(bytes);
         }
 
-        format!("{:x}", hasher.finalize())
+        digest_hex(&hasher.finalize())
     }
 }
 
