@@ -61,14 +61,14 @@ jobs:
             local original_status=$?
             trap - EXIT
             if [[ "$original_status" -eq 0 ]]; then
-              printf 'OUTPUT_DIR_RETAINED_FOR_JOB=%s\\n' "$OUT"
+              printf 'OUTPUT_DIR_RETAINED_FOR_JOB=%s\n' "$OUT"
             else
-              printf 'FAIL_RECOVERABLE: OAuth diagnostic output retained on ephemeral runner at %s\\n' "$OUT" >&2
+              printf 'FAIL_RECOVERABLE: OAuth diagnostic output retained on ephemeral runner at %s\n' "$OUT" >&2
             fi
             return "$original_status"
           }
           trap cleanup EXIT
-          printf 'OUTPUT_DIR=%s\\n' "$OUT"
+          printf 'OUTPUT_DIR=%s\n' "$OUT"
           python3 scripts/oauth_local_generator.py --service sovereignty-ai-studio --output-dir "${OUT}"
           test -f "${OUT}/oauth-client.json"
           test -f "${OUT}/oauth-private-key.pem"
