@@ -16,13 +16,19 @@ all: dirs ca service client
 dirs:
 	mkdir -p $(CA_DIR)/certs $(CA_DIR)/crl $(CA_DIR)/newcerts $(CA_DIR)/private
 	if [ ! -e $(CA_DIR)/index.txt ]; then : > $(CA_DIR)/index.txt; printf '%s\n' 'CA_INDEX=INITIALIZED'; else printf '%s\n' 'CA_INDEX=PRESERVED'; fi
-	if [ ! -s $(CA_DIR)/serial ]; then printf '%s\n' '1000' > $(CA_DIR)/serial; printf '%s\n' 'CA_SERIAL=INITIALIZED'; else printf 'CA_SERIAL=PRESERVED value='; cat $(CA_DIR)/serial; fi
+	if [ ! -e $(CA_DIR)/serial ]; then printf '%s\n' '1000' > $(CA_DIR)/serial; printf '%s\n' 'CA_SERIAL=INITIALIZED'; elif [ -s $(CA_DIR)/serial ]; then printf 'CA_SERIAL=PRESERVED value='; cat $(CA_DIR)/serial; else printf '%s\n' 'status=REQUIRE_CONFIRMATION' >&2; printf '%s\n' 'reason=CA serial file exists but is empty; it was not reset.' >&2; printf '%s\n' 'next=Inspect and restore the serial from the preserved CA database backup.' >&2; exit 5; fi
 
 # Root CA: P-384, 10-year validity, SHA-384. Existing key/cert material is never overwritten.
 ca: dirs $(CA_KEY)
+	if [ ! -s $(CA_KEY) ]; then printf '%s\n' 'status=REQUIRE_CONFIRMATION' >&2; printf '%s\n' 'reason=CA private-key path exists but is empty; it was not overwritten.' >&2; printf '%s\n' 'next=Restore the CA key from its owner-controlled backup or inspect the empty file before generating a new identity.' >&2; exit 5; fi
 	if [ -s $(CA_CRT) ]; then
 		printf '%s\n' 'CA_CERT=PRESERVED'
 		openssl x509 -in $(CA_CRT) -noout -fingerprint -sha384
+	elif [ -e $(CA_CRT) ]; then
+		printf '%s\n' 'status=REQUIRE_CONFIRMATION' >&2
+		printf '%s\n' 'reason=CA certificate path exists but is empty or non-regular; it was not overwritten.' >&2
+		printf '%s\n' 'next=Inspect and archive the existing path explicitly before issuing a replacement certificate.' >&2
+		exit 5
 	else
 		openssl req -x509 -new -sha384 -days 3650 -key $(CA_KEY) -out $(CA_CRT) -config $(CA_CNF) -extensions v3_ca
 		printf '%s\n' 'CA_CERT=CREATED'
@@ -82,9 +88,11 @@ client: ca
 # Revoke a cert and regenerate the CRL while preserving the previous CRL.
 revoke:
 	@read -r -p "Enter cert to revoke (e.g. gateone-server.crt): " cert; \
-	test -s "$$cert"; \
-	openssl ca -config $(CA_CNF) -revoke "$$cert"; \
-	if [ -s $(CA_CRL) ]; then cp -p $(CA_CRL) "$(CA_CRL).backup.$$(date -u +%Y%m%dT%H%M%SZ)"; fi; \
+	test -s "$cert"; \
+	stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"; \
+	if [ -e $(CA_DIR)/index.txt ]; then cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"; fi; \
+	if [ -s $(CA_CRL) ]; then cp -p $(CA_CRL) "$(CA_CRL).backup.$stamp"; fi; \
+	openssl ca -config $(CA_CNF) -revoke "$cert"; \
 	tmp_crl="$(CA_CRL).next.$$$$"; \
 	openssl ca -config $(CA_CNF) -gencrl -out "$$tmp_crl"; \
 	test -s "$$tmp_crl"; \
@@ -97,7 +105,8 @@ fingerprint: ca
 clean-plan:
 	@printf '%s\n' 'status=PLAN'
 	@for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
-		if [ -e "$$path" ] || [ -L "$$path" ]; then printf 'ARCHIVE_CANDIDATE=%s\n' "$$path"; fi; \
+		case "$path" in *.archive.*) continue ;; esac; \
+		if [ -e "$path" ] || [ -L "$path" ]; then printf 'ARCHIVE_CANDIDATE=%s\n' "$path"; fi; \
 	done
 	@printf '%s\n' 'next=Review the archive candidates; no files were changed.'
 
@@ -111,8 +120,9 @@ clean:
 	fi
 	@stamp="$$(date -u +%Y%m%dT%H%M%SZ)"; \
 	for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
-		if [ -e "$$path" ] || [ -L "$$path" ]; then \
-			archive="$$path.archive.$$stamp"; \
+		case "$path" in *.archive.*) continue ;; esac; \
+		if [ -e "$path" ] || [ -L "$path" ]; then \
+			archive="$path.archive.$stamp"; \
 			if [ -e "$$archive" ] || [ -L "$$archive" ]; then printf 'FAIL_RECOVERABLE: archive destination already exists: %s\n' "$$archive" >&2; exit 6; fi; \
 			mv -- "$$path" "$$archive"; \
 			printf 'ARCHIVED=%s\n' "$$archive"; \
