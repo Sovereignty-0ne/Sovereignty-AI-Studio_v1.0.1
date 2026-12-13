@@ -122,7 +122,7 @@ async def crypto_status(current_user: User = Depends(get_current_active_user)) -
     oqs_available = importlib.util.find_spec("oqs") is not None
     owner_name = os.environ.get("SOVEREIGNTY_OWNER_USERNAME")
     return {
-        "status": "PASS",
+        "status": "OBSERVED",
         "authenticated": True,
         "blake3": {"available": importlib.util.find_spec("blake3") is not None},
         "ml_dsa_87": {
