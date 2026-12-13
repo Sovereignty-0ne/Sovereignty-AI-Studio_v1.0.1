@@ -96,6 +96,10 @@ jobs:
         shell: bash
         run: bash tests/test_makefile_ca_preservation.sh
 
+      - name: Enforce visible diagnostics and non-destructive active scripts
+        shell: bash
+        run: bash tests/check_active_diagnostics.sh
+
       - name: Validate local-state contract
         shell: bash
         run: bash scripts/validate-local-state.sh
@@ -126,6 +130,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           python -m pip install --upgrade pip pytest blake3==1.0.11
+
+      - name: Compile EEG streaming module
+        shell: bash
+        run: python -m py_compile scripts/eeg_streaming.py
 
       - name: Coordination import check
         shell: bash
