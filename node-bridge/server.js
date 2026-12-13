@@ -135,6 +135,9 @@ function requireOwnerCapability(capability) {
 const LOCAL_NETWORK_ALLOWLIST = new Set(
   (process.env.SG_LOCAL_NETWORK_ALLOWLIST || '').split(',').map((host) => host.trim()).filter(Boolean),
 );
+const INTERNAL_SERVICE_HOSTS = new Set([
+  'backend', 'gateway', 'redis', 'db', 'keycloak', 'node-bridge',
+]);
 
 function isLoopbackHost(hostname) {
   const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -144,7 +147,7 @@ function isLoopbackHost(hostname) {
 function networkAllowed(target) {
   try {
     const url = target instanceof URL ? target : new URL(target);
-    if (isLoopbackHost(url.hostname)) return true;
+    if (isLoopbackHost(url.hostname) || INTERNAL_SERVICE_HOSTS.has(url.hostname.toLowerCase())) return true;
     if (NETWORK_MODE === 'hybrid') return LOCAL_NETWORK_ALLOWLIST.has(url.hostname);
     return NETWORK_MODE === 'online' && REMOTE_NETWORK_ENABLED;
   } catch {
