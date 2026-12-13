@@ -104,7 +104,7 @@ def verify_payload(payload: dict, public_key: bytes) -> bool:
 def write_payload(path: Path, payload: dict) -> None:
     if not path.parent.is_dir():
         raise SystemExit(f"status=FAIL_RECOVERABLE: output directory is missing: {path.parent}")
-    encoded = (json.dumps(payload, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+    encoded = (json.dumps(payload, sort_keys=True, indent=2) + "\n").encode("utf-8")
     try:
         write_new_file(path, encoded, 0o600)
     except FileExistsError as exc:
