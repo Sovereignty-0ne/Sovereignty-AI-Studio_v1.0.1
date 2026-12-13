@@ -64,7 +64,7 @@ service: ca
 		exit 5
 	else
 		openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout gateone-server.key -out gateone-server.csr -nodes -config $(CA_CNF) -reqexts server_cert
-		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"
+		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$$$"
 		cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"
 		cp -p $(CA_DIR)/serial "$(CA_DIR)/serial.backup.$stamp"
 		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\n' "$stamp" "$stamp"
@@ -85,7 +85,7 @@ client: ca
 		exit 5
 	else
 		openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout keycloak-client.key -out keycloak-client.csr -nodes -config $(CA_CNF) -reqexts client_cert
-		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"
+		stamp="$(date -u +%Y%m%dT%H%M%SZ).$$$$"
 		cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"
 		cp -p $(CA_DIR)/serial "$(CA_DIR)/serial.backup.$stamp"
 		printf 'CA_DATABASE_BACKUP=index.txt.backup.%s serial.backup.%s\n' "$stamp" "$stamp"
@@ -98,7 +98,7 @@ client: ca
 revoke:
 	@read -r -p "Enter cert to revoke (e.g. gateone-server.crt): " cert; \
 	test -s "$cert"; \
-	stamp="$(date -u +%Y%m%dT%H%M%SZ).$$"; \
+	stamp="$(date -u +%Y%m%dT%H%M%SZ).$$$$"; \
 	if [ -e $(CA_DIR)/index.txt ]; then cp -p $(CA_DIR)/index.txt "$(CA_DIR)/index.txt.backup.$stamp"; fi; \
 	if [ -s $(CA_CRL) ]; then cp -p $(CA_CRL) "$(CA_CRL).backup.$stamp"; fi; \
 	openssl ca -config $(CA_CNF) -revoke "$cert"; \
