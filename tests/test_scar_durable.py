@@ -103,3 +103,22 @@ def test_provider_requires_capability(tmp_path: Path) -> None:
         make_ledger(tmp_path / "events.jsonl").append_event(
             "PROVIDER_CALL", actor="provider", event_class="ai_request",
         )
+
+
+def test_watcher_record_adapter_is_durable_and_reopenable(tmp_path: Path) -> None:
+    path = tmp_path / "scar" / "watcher-events.jsonl"
+    ledger = make_ledger(path)
+    assert ledger.durable is True
+    event = ledger.record(
+        kind="MODEL_SELECTED",
+        actor="provider:model-01",
+        payload={"model_id": "model-01", "scope": "assistant-model-activity"},
+        event_class=EventClass.ROUTING,
+    )
+    assert event.event_type == "MODEL_SELECTED"
+    assert event.metadata["actor_id"] == "provider:model-01"
+    assert event.metadata["model_id"] == "model-01"
+    reopened = make_ledger(path)
+    assert reopened.verify_chain() is True
+    assert len(reopened.events) == 1
+    assert reopened.events[0].event_hash == event.event_hash
