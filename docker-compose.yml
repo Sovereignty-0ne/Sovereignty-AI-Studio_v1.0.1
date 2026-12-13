@@ -86,6 +86,7 @@ services:
     volumes: [./logs:/app/logs]
     depends_on:
       backend: {condition: service_healthy}
+      gateway: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:9899/health', r => process.exit(r.statusCode === 200 ? 0 : 1))"]
       interval: 30s
@@ -109,39 +110,18 @@ services:
       db: {condition: service_healthy}
     profiles: [keycloak]
 
-  judge_agent:
-    build: {context: ., dockerfile: agents/judge_agent/Dockerfile}
+  # Judge, router, plugin, platform and voice agents run inside gateway/main.py.
+  # Separate legacy containers were idle one-shot processes, not independent services.
+  gateway:
+    build: {context: ., dockerfile: gateway/Dockerfile}
     restart: unless-stopped
-    expose: ["9002"]
-    environment: [JUDGE_METRICS_PORT=9002, REDIS_URL=redis://redis:6379]
-    depends_on: [redis]
-
-  ai_router_agent:
-    build: {context: ., dockerfile: agents/ai_router_agent/Dockerfile}
-    restart: unless-stopped
-    expose: ["9004"]
+    expose: ["9001", "9002"]
     environment:
-      - AI_ROUTER_PORT=9004
+      - GATEWAY_PORT=9001
       - REDIS_URL=redis://redis:6379
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      - XAI_API_KEY=${XAI_API_KEY:-}
-    depends_on: [judge_agent, redis]
-
-  plugin_agent:
-    build: {context: ., dockerfile: agents/plugin_agent/Dockerfile}
-    restart: unless-stopped
-    expose: ["9005"]
-    environment: [PLUGIN_AGENT_PORT=9005, REDIS_URL=redis://redis:6379, PLUGIN_SDK_DIR=/app/plugin_sdk]
-    depends_on: [judge_agent, redis]
-
-  platform_agent:
-    build: {context: ., dockerfile: agents/platform_agent/Dockerfile}
-    restart: unless-stopped
-    expose: ["9006"]
-    environment:
-      - PLATFORM_AGENT_PORT=9006
-      - REDIS_URL=redis://redis:6379
+      - SOVEREIGN_OWNER_ID=${SOVEREIGN_OWNER_ID:?Set SOVEREIGN_OWNER_ID in deployment environment}
+      - SOVEREIGN_SESSION_SIGNING_KEY=${SOVEREIGN_SESSION_SIGNING_KEY:?Set SOVEREIGN_SESSION_SIGNING_KEY in deployment environment}
+      - JUDGE_METRICS_PORT=9002
       - TWITCH_CHANNEL=${TWITCH_CHANNEL:-}
       - TWITCH_CLIENT_ID=${TWITCH_CLIENT_ID:-}
       - TWITCH_CLIENT_SECRET=${TWITCH_CLIENT_SECRET:-}
@@ -149,23 +129,18 @@ services:
       - YOUTUBE_STREAM_ID=${YOUTUBE_STREAM_ID:-}
       - KICK_CHANNEL=${KICK_CHANNEL:-}
       - X_BEARER_TOKEN=${X_BEARER_TOKEN:-}
-    depends_on: [judge_agent, redis]
-
-  # VoiceAssistAgent is instantiated in-process by gateway/main.py.
-  gateway:
-    build: {context: ., dockerfile: gateway/Dockerfile}
-    restart: unless-stopped
-    expose: ["9001"]
-    environment:
-      - GATEWAY_PORT=9001
-      - REDIS_URL=redis://redis:6379
-      - SOVEREIGN_OWNER_ID=${SOVEREIGN_OWNER_ID:?Set SOVEREIGN_OWNER_ID in deployment environment}
-      - SOVEREIGN_SESSION_SIGNING_KEY=${SOVEREIGN_SESSION_SIGNING_KEY:?Set SOVEREIGN_SESSION_SIGNING_KEY in deployment environment}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - XAI_API_KEY=${XAI_API_KEY:-}
       - PLUGIN_SDK_DIR=/app/plugin_sdk
-    depends_on: [judge_agent, redis]
+    depends_on:
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \\\"import urllib.request; urllib.request.urlopen('http://localhost:9001/health')\\\""]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   nginx:
     image: nginx:alpine
