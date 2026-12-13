@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -8,6 +10,7 @@ import pytest
 
 from ai_core.model_registry import RegistryValidationError, ModelRegistryDocument
 from bridge.watcher_adapter import WatcherAdapter
+from sovereign.scar.durable import DurableSCARLedger
 from sovereign.scar.ledger import EventClass, SCARActor, SCARLedger
 from watchers.ai_model_watcher import AIModelWatcher, ModelRoutingDenied
 
@@ -190,3 +193,46 @@ def test_bad_latency_is_rejected_before_recording():
     with pytest.raises(ModelRoutingDenied, match="finite and non-negative"):
         watcher.record_response_completed("unit-model-01", "req-bad", float("nan"))
     assert len(scar.calls) == count
+
+
+class DurableTestRoot:
+    def __init__(self):
+        self.key = b"watcher-durable-test-key"
+
+    def sign(self, payload: bytes) -> bytes:
+        return hmac.new(self.key, payload, hashlib.sha256).digest()
+
+    def verify(self, payload: bytes, signature: bytes) -> bool:
+        return hmac.compare_digest(self.sign(payload), signature)
+
+
+def test_watcher_routes_through_real_durable_scar_adapter(tmp_path):
+    scar = DurableSCARLedger(
+        "watcher-integration-test",
+        "device:watcher-test",
+        DurableTestRoot(),
+        tmp_path / "scar" / "watcher.jsonl",
+    )
+    watcher = AIModelWatcher(
+        FakeBus(),
+        registry_provider=registry,
+        scar=scar,
+        authorization_verifier=auth,
+        review_verifier=review,
+    )
+    asyncio.run(watcher.refresh_registry())
+    assert watcher.select_model(route_request()) == "unit-model-01"
+    reopened = DurableSCARLedger(
+        "watcher-integration-test",
+        "device:watcher-test",
+        DurableTestRoot(),
+        tmp_path / "scar" / "watcher.jsonl",
+    )
+    assert reopened.verify_chain() is True
+    kinds = [event.event_type for event in reopened.events]
+    assert "MODEL_REGISTRY_REFRESH" in kinds
+    assert "MODEL_ROUTE_AUTHORIZATION" in kinds
+    assert "REVIEW_LAYER1" in kinds
+    assert "REVIEW_LAYER2" in kinds
+    assert "MODEL_RESOLVED" in kinds
+    assert "MODEL_SELECTED" in kinds
