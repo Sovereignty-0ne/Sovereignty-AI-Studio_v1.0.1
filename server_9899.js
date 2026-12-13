@@ -35,22 +35,52 @@ const CFG = {
   sessions: new Map(),
 };
 
-// ─── Audit Logger ────────────────────────────────────────────────────
-const auditStream = fs.createWriteStream(CFG.auditLog, { flags: 'a' });
-let auditSeq = 0;
-
+// ─── SCAR Audit Logger ───────────────────────────────────────────────
+const { createScarLogger } = require('./backend/audit/scar_logger');
+const scarLedger = createScarLogger(path.resolve(CFG.auditLog));
+const AUDIT_LABELS = Object.freeze({
+  WS_CONNECT: 'Connection established',
+  WS_CLOSE: 'Connection closed',
+  WS_ERROR: 'Connection error',
+  RATE_LIMIT: 'Rate limit enforced',
+  VOICE_CMD: 'Voice output requested',
+  DDG_GHOST_BLOCK: 'Search blocked by offline policy',
+  DDG_FETCH: 'Public search requested',
+  DDG_FAIL: 'Public search failed',
+  MFA_TOKEN_GEN: 'MFA token issuance requested',
+  MFA_TOKEN_USED: 'MFA token presented',
+  KC_SESSION_SAVE: 'Identity-provider session update',
+  PIPER_FALLBACK: 'Speech engine unavailable',
+  PIPER_ERROR: 'Speech synthesis failed',
+  PIPER_CRASH: 'Speech engine process failed',
+  PIPER_SPOKE: 'Speech synthesis completed',
+  MODEL_SWITCH: 'Speech model changed',
+  SPEAK_ALERT: 'Alert narration requested',
+  OFFLINE_AI: 'Offline speech request',
+  MEMORY_SAVE: 'Memory write requested',
+});
 function audit(event, detail, ws_id) {
-  const entry = {
-    seq:    ++auditSeq,
-    ts:     new Date().toISOString(),
-    ws_id:  ws_id || 'server',
-    event,
-    detail,
-    hash:   crypto.createHash('sha256').update(`${auditSeq}${event}${detail}`).digest('hex').slice(0,16),
-  };
-  auditStream.write(JSON.stringify(entry) + '\n');
-  if (process.env.VERBOSE) console.log(`[AUDIT] ${entry.ts} #${entry.seq} ${event}: ${detail}`);
-  return entry;
+  const ts = new Date().toISOString();
+  // Do not persist prompts, tokens, credentials, search queries or memory bodies.
+  const result = scarLedger.append({
+    participant: 'bridge:9899',
+    action: String(event || 'UNKNOWN_EVENT'),
+    policy: 'bridge.audit.v1',
+    result: 'RECORDED',
+    details: {
+      label: AUDIT_LABELS[event] || 'Unclassified bridge event',
+      session_ref: String(ws_id || 'server'),
+      detail_present: detail !== undefined && detail !== null && String(detail).length > 0,
+      timestamp_utc: ts,
+    },
+  });
+  if (!result.ok) {
+    const failure = new Error('SCAR_APPEND_FAILED:' + result.reason);
+    console.error('[SCAR] durable audit append failed; operation must not be treated as recorded', failure.message);
+    throw failure;
+  }
+  if (process.env.VERBOSE) console.log('[SCAR] ' + ts + ' ' + event + ' ' + result.hash);
+  return result;
 }
 
 // ─── Piper TTS ───────────────────────────────────────────────────────
