@@ -236,3 +236,113 @@ def test_watcher_routes_through_real_durable_scar_adapter(tmp_path):
     assert "REVIEW_LAYER2" in kinds
     assert "MODEL_RESOLVED" in kinds
     assert "MODEL_SELECTED" in kinds
+
+
+def fallback_policy():
+    return {
+        "policy_id": "company-offline-fallback",
+        "policy_version": "1.0.0",
+        "approval_id": "owner-approval-2026-12-01",
+        "approved_by": "Appel420",
+        "approved_at_utc": "2026-12-01T12:00:00Z",
+        "condition": "offline",
+        "model_id": "company-owned-offline-model-v1",
+        "approval_record_ref": "owner-vault://approvals/offline-fallback-v1",
+    }
+
+
+def verified_fallback_claims(policy):
+    return {
+        "policy_id": policy["policy_id"],
+        "policy_version": policy["policy_version"],
+        "approval_id": policy["approval_id"],
+        "approved_by": policy["approved_by"],
+        "approved_at_utc": policy["approved_at_utc"],
+        "condition": policy["condition"],
+        "model_id": policy["model_id"],
+        "record_digest": "blake3-512:" + "a" * 128,
+    }
+
+
+def test_offline_fallback_requires_verified_immutable_owner_approval():
+    scar = FakeScar()
+    policy = fallback_policy()
+    watcher = AIModelWatcher(
+        FakeBus(),
+        registry_provider=registry,
+        scar=scar,
+        authorization_verifier=auth,
+        review_verifier=review,
+        fallback_approval_verifier=verified_fallback_claims,
+    )
+    asyncio.run(watcher.refresh_registry())
+    request = {
+        "route": "offline_fallback",
+        "runtime_condition": "offline",
+        "offline_fallback_policy": policy,
+        "actor_id": "owner:test",
+        "approval_id": "gate-approval:test",
+        "scope": "model-routing",
+    }
+    assert watcher.select_model(request) == policy["model_id"]
+    activation = next(
+        payload for kind, _, payload in scar.calls
+        if kind == "MODEL_FALLBACK_ACTIVATED"
+    )
+    assert activation["policy_id"] == policy["policy_id"]
+    assert activation["approval_id"] == policy["approval_id"]
+    assert activation["approved_at_utc"] == policy["approved_at_utc"]
+    assert activation["condition"] == "offline"
+    assert activation["model_id"] == policy["model_id"]
+
+
+def test_offline_fallback_without_real_approval_verifier_is_denied():
+    scar = FakeScar()
+    watcher = AIModelWatcher(
+        FakeBus(),
+        registry_provider=registry,
+        scar=scar,
+        authorization_verifier=auth,
+        review_verifier=review,
+    )
+    request = {
+        "route": "offline_fallback",
+        "runtime_condition": "offline",
+        "offline_fallback_policy": fallback_policy(),
+        "actor_id": "owner:test",
+        "approval_id": "gate-approval:test",
+        "scope": "model-routing",
+    }
+    with pytest.raises(ModelRoutingDenied, match="verifier is not configured"):
+        watcher.select_model(request)
+    assert all(kind != "MODEL_FALLBACK_ACTIVATED" for kind, _, _ in scar.calls)
+
+
+def test_offline_fallback_rejects_online_condition_and_generated_timestamp():
+    scar = FakeScar()
+    policy = fallback_policy()
+    watcher = AIModelWatcher(
+        FakeBus(),
+        registry_provider=registry,
+        scar=scar,
+        authorization_verifier=auth,
+        review_verifier=review,
+        fallback_approval_verifier=verified_fallback_claims,
+    )
+    request = {
+        "route": "offline_fallback",
+        "runtime_condition": "online",
+        "offline_fallback_policy": policy,
+        "actor_id": "owner:test",
+        "approval_id": "gate-approval:test",
+        "scope": "model-routing",
+    }
+    with pytest.raises(ModelRoutingDenied, match="exact offline condition"):
+        watcher.select_model(request)
+    request["runtime_condition"] = "offline"
+    request["offline_fallback_policy"] = {
+        **policy,
+        "approved_at_utc": "generated-at-runtime",
+    }
+    with pytest.raises(ModelRoutingDenied, match="RFC3339 UTC timestamp"):
+        watcher.select_model(request)
