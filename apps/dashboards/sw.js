@@ -1,6 +1,5 @@
 const CACHE_NAME = "il6-dashboard-static-v1";
 const STATIC_ASSETS = [
-  "./",
   "./il6_control_dashboard.html",
   "./blake3_wasm.js",
   "./mldsa_wasm.js",
