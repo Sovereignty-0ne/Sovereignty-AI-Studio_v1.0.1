@@ -330,48 +330,28 @@
       const modal = document.getElementById('mtlsModal');
       const out = document.getElementById('mtlsLog');
       modal.style.display = 'block';
-      out.textContent = 'status=NOT_RUN\\nreason=No trusted client-certificate verification endpoint is wired to this dashboard.\\nnext=Integrate the TLS terminator certificate-verification result and a signed workload identity assertion before claiming mTLS.\\n';
+      out.textContent = 'status=NOT_RUN\nreason=No trusted client-certificate verification endpoint is wired to this dashboard.\\nnext=Integrate the TLS terminator certificate-verification result and a signed workload identity assertion before claiming mTLS.\\n';
     }
 
-    async function installSingleFilePwaArtifacts() {
-      const swScript = `
-        self.addEventListener('install', (event) => {
-          event.waitUntil(caches.open('il6-control-v1').then((cache) => cache.addAll(['./'])));
-          self.skipWaiting();
-        });
-        self.addEventListener('activate', (event) => {
-          event.waitUntil(self.clients.claim());
-        });
-        self.addEventListener('fetch', (event) => {
-          event.respondWith(caches.match(event.request).then((r) => r || fetch(event.request)));
-        });
-      `;
-
-      if ('serviceWorker' in navigator) {
-        const blob = new Blob([swScript], { type: 'text/javascript' });
-        const swUrl = URL.createObjectURL(blob);
-        await navigator.serviceWorker.register(swUrl);
-        log('controlLog', 'Inline service worker registered.');
+    async function installPwaArtifacts() {
+      if (!('serviceWorker' in navigator)) {
+        log('controlLog', 'NOT_APPLICABLE: this browser does not support service workers.');
+        return;
       }
-
-      const manifest = {
-        name: 'IL6 Zero Trust Control Mesh',
-        short_name: 'IL6 Control',
-        start_url: './',
-        display: 'standalone',
-        background_color: '#0a0f1c',
-        theme_color: '#020617',
-      };
-      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-      const manifestUrl = URL.createObjectURL(manifestBlob);
-      let link = document.querySelector('link[rel="manifest"]');
-      if (!link) {
-        link = document.createElement('link');
-        link.rel = 'manifest';
-        document.head.appendChild(link);
+      try {
+        const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+        let link = document.querySelector('link[rel="manifest"]');
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = 'manifest';
+          document.head.appendChild(link);
+        }
+        link.href = './manifest.webmanifest';
+        log('controlLog', 'PWA service worker registered: ' + registration.scope);
+      } catch (error) {
+        log('controlLog', 'FAIL_RECOVERABLE: PWA registration failed: ' + error.message);
+        log('controlLog', 'next=Serve this dashboard over HTTPS or localhost and verify sw.js is accessible.');
       }
-      link.href = manifestUrl;
-      log('controlLog', 'Inline manifest installed.');
     }
 
     function setConfigs() {
@@ -494,7 +474,7 @@ plugins {
         log('controlLog', `Crypto init error: ${err.message}`);
       }
     });
-    document.getElementById('installPwaBtn').addEventListener('click', installSingleFilePwaArtifacts);
+    document.getElementById('installPwaBtn').addEventListener('click', installPwaArtifacts);
     document.getElementById('mtlsBtn').addEventListener('click', showMTLSStatus);
     document.getElementById('closeMtlSBtn').addEventListener('click', () => {
       document.getElementById('mtlsModal').style.display = 'none';
