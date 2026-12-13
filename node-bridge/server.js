@@ -94,7 +94,7 @@ function extractOwnerProof(req) {
   const header = req.headers && req.headers['x-sovereignty-owner-session'];
   if (typeof header === 'string' && header) return header;
   const cookie = String((req.headers && req.headers.cookie) || '');
-  const match = cookie.match(/(?:^|;\\s*)sov_owner_session=([^;]+)/);
+  const match = cookie.match(/(?:^|;\s*)sov_owner_session=([^;]+)/);
   return match ? decodeURIComponent(match[1]) : '';
 }
 
