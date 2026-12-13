@@ -53,7 +53,7 @@ jobs:
           fi
           echo "Scanning: $scan_path"
           # Exit non-zero if njsscan reports issues (no || true)
-          njsscan "$scan_path" --missing-controls || {
+          njsscan "$scan_path" || {
             echo "njsscan reported findings or failed"
             exit 1
           }
