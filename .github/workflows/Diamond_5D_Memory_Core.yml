@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: diamond-core-v0.1-${{ github.ref }}
@@ -33,9 +32,26 @@ jobs:
         run: |
           set -Eeuo pipefail
           : "${GH_TOKEN:?GITHUB_TOKEN is required}"
-          rm -rf .git
-          git init .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [[ -e .git ]]; then
+            printf '%s\n' 'GIT_METADATA=PRESERVED_EXISTING'
+            git rev-parse --is-inside-work-tree
+          else
+            git init .
+          fi
+          expected_origin="https://github.com/${GITHUB_REPOSITORY}.git"
+          if git remote | grep -Fxq origin; then
+            actual_origin="$(git remote get-url origin)"
+            if [[ "$actual_origin" != "$expected_origin" ]]; then
+              printf '%s\n' 'status=FAIL_RECOVERABLE' >&2
+              printf 'reason=Existing origin differs: %s\n' "$actual_origin" >&2
+              printf '%s\n' 'next=Review the existing origin and correct it explicitly; Git metadata was preserved.' >&2
+              exit 4
+            fi
+            printf 'GIT_ORIGIN=%s\n' "$actual_origin"
+          else
+            git remote add origin "$expected_origin"
+            printf 'GIT_ORIGIN_ADDED=%s\n' "$expected_origin"
+          fi
           auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
           git -c http.extraheader="AUTHORIZATION: basic ${auth}" fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
