@@ -49,6 +49,13 @@ async def owner_session_middleware(request: web.Request, handler):
     capability = _ROUTE_CAPABILITIES.get(request.path)
     if capability is None and request.path.startswith("/api/plugins/") and request.path.endswith("/run"):
         capability = "plugin.execute"
+    if capability is None and request.path.startswith("/api/platforms/"):
+        if request.path.endswith("/connect"):
+            capability = "platform.connect"
+        elif request.path.endswith("/disconnect"):
+            capability = "platform.disconnect"
+        elif request.path.endswith("/send"):
+            capability = "platform.send"
     if capability is None:
         return await handler(request)
 
@@ -140,6 +147,40 @@ async def judge_log_handler(request: web.Request) -> web.Response:
     return web.json_response({"log": judge.get_task_log()})
 
 
+async def platform_connect_handler(request: web.Request) -> web.Response:
+    """Connect one streaming platform after a signed platform.connect capability."""
+    agent: PlatformAgent = request.app["platform_agent"]
+    platform = request.match_info.get("platform", "")
+    ok, result = await agent.connect_platform(platform)
+    return web.json_response({"ok": ok, "platform": platform, "result": result}, status=200 if ok else 409)
+
+
+async def platform_disconnect_handler(request: web.Request) -> web.Response:
+    """Disconnect one platform after a signed platform.disconnect capability."""
+    agent: PlatformAgent = request.app["platform_agent"]
+    platform = request.match_info.get("platform", "")
+    ok, result = await agent.disconnect_platform(platform)
+    return web.json_response({"ok": ok, "platform": platform, "result": result}, status=200 if ok else 409)
+
+
+async def platform_send_handler(request: web.Request) -> web.Response:
+    """Send an explicitly supplied message to a connected platform."""
+    agent: PlatformAgent = request.app["platform_agent"]
+    platform = request.match_info.get("platform", "")
+    try:
+        body: Dict[str, Any] = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(reason="Invalid JSON body")
+    message = body.get("text")
+    if not isinstance(message, str) or not message.strip():
+        raise web.HTTPBadRequest(reason="A non-empty text field is required")
+    channel = body.get("channel")
+    if channel is not None and not isinstance(channel, str):
+        raise web.HTTPBadRequest(reason="channel must be a string")
+    ok, result = await agent.send_to(platform, message, channel)
+    return web.json_response({"ok": ok, "platform": platform, "result": result}, status=200 if ok else 409)
+
+
 # ---------------------------------------------------------------------------
 # Event bus handlers
 # ---------------------------------------------------------------------------
@@ -183,6 +224,9 @@ def _create_app(judge: JudgeAgent) -> web.Application:
     app.router.add_post("/api/voice", voice_handler)
     app.router.add_post("/api/plugins/{plugin_id}/run", plugin_run_handler)
     app.router.add_get("/api/judge/log", judge_log_handler)
+    app.router.add_post("/api/platforms/{platform}/connect", platform_connect_handler)
+    app.router.add_post("/api/platforms/{platform}/disconnect", platform_disconnect_handler)
+    app.router.add_post("/api/platforms/{platform}/send", platform_send_handler)
 
     return app
 
@@ -214,9 +258,8 @@ async def main() -> None:
     plugin_agent: PluginAgent = _app["plugin_agent"]
     plugin_agent.discover()
 
-    # Connect platforms
+    # External platforms remain idle until an authenticated owner calls the explicit connect route.
     platform_agent: PlatformAgent = _app["platform_agent"]
-    await platform_agent.start()
 
     # Start event bus in background
     bus_task = asyncio.create_task(event_bus.process_events(), name="event-bus")
