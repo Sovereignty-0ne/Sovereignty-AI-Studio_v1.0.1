@@ -22,8 +22,8 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          python -m pip install "blake3==1.0.11" "pytest==9.2.0"
-          python -c "from blake3 import blake3; print('blake3 runtime dependency: PASS')"
+          python -m pip install --disable-pip-version-check -r requirements-ci.txt
+          python -c "from blake3 import blake3; from cryptography.hazmat.primitives import hashes; import nacl, jwt; print('BLAKE3, cryptography, PyNaCl, PyJWT: IMPORT_PASS')"
       - name: Run provider lane tests
         shell: bash
         run: |
