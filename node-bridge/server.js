@@ -52,6 +52,7 @@ const { createScarLogger } = require('../backend/audit/scar_logger');
 // Config from environment (sensible defaults for local / iSH)
 // ---------------------------------------------------------------------------
 const PORT = parseInt(process.env.NODE_BRIDGE_PORT || '9899', 10);
+const BIND_HOST = process.env.NODE_BRIDGE_HOST || '127.0.0.1';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:8002';
 const WEATHER_URL = process.env.WEATHER_URL || 'http://127.0.0.1:8001';
 const GATEWAY_URL = process.env.GATEWAY_URL || 'http://127.0.0.1:9001';
@@ -197,7 +198,7 @@ app.get('/health', (_req, res) => {
   });
 });
 
-app.get('/api/network/status', (_req, res) => {
+app.get('/api/network/status', requireOwnerCapability('network.status.read'), (_req, res) => {
   res.json({
     offline_mode: OFFLINE_MODE,
     network_mode: NETWORK_MODE,
@@ -464,10 +465,11 @@ app.post('/api/bridge/notify', requireOwnerCapability('alerts.broadcast'), (req,
     return res.status(400).json({ ok: false, error: 'type and title are required', code: 'INVALID_NOTIFICATION' });
   }
   const alert = {
-    ...body,
     type: type.slice(0, 64),
     title: title.slice(0, 200),
     severity: ['info', 'warning', 'error', 'critical'].includes(body.severity) ? body.severity : 'info',
+    source: typeof body.source === 'string' ? body.source.slice(0, 80) : 'node-bridge',
+    code: typeof body.code === 'string' ? body.code.slice(0, 80) : undefined,
     timestamp: new Date().toISOString(),
   };
   const payload = JSON.stringify(alert);
@@ -588,7 +590,31 @@ server.on('upgrade', (request, socket, head) => {
     return;
   }
 
+  if (target === wssAlerts) {
+    try {
+      if (!OWNER_ID || Buffer.byteLength(SESSION_SIGNING_KEY, 'utf8') < 32) {
+        throw new Error('OWNER_SESSION_VERIFIER_NOT_CONFIGURED');
+      }
+      request.ownerSession = verifyOwnerSession(
+        extractOwnerProof(request), OWNER_ID, 'alerts.read',
+        { secret: SESSION_SIGNING_KEY },
+      );
+      appendScar('WEBSOCKET_CAPABILITY_GRANTED', 'ALLOW', request.ownerSession.identity_id, {
+        capability: 'alerts.read', session_ref: request.ownerSession.session_id,
+      });
+    } catch (error) {
+      const reason = String(error && error.message || 'OWNER_SESSION_INVALID');
+      appendScar('WEBSOCKET_CAPABILITY_DENIED', 'DENY', 'anonymous', {
+        capability: 'alerts.read', reason,
+      });
+      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.destroy();
+      return;
+    }
+  }
+
   target.handleUpgrade(request, socket, head, (ws) => {
+    ws.ownerSession = request.ownerSession || null;
     target.emit('connection', ws, request);
   });
 });
@@ -618,7 +644,25 @@ wssAlerts.on('connection', (ws) => {
       ws.send(JSON.stringify({ type: 'pong', timestamp: new Date().toISOString(), ts: Date.now() }));
       return;
     }
-    const out = JSON.stringify({ type: 'broadcast', ...(msg || {}), ts: new Date().toISOString() });
+    if (!ws.ownerSession || !ws.ownerSession.capabilities.includes('alerts.broadcast')) {
+      appendScar('WEBSOCKET_BROADCAST_DENIED', 'DENY',
+        ws.ownerSession && ws.ownerSession.identity_id || 'anonymous',
+        { capability: 'alerts.broadcast' });
+      ws.send(JSON.stringify({ type: 'error', code: 'OWNER_CAPABILITY_MISSING', capability: 'alerts.broadcast' }));
+      return;
+    }
+    const out = JSON.stringify({
+      type: 'broadcast',
+      alert: {
+        type: typeof msg.type === 'string' ? msg.type.slice(0, 64) : 'alert',
+        title: typeof msg.title === 'string' ? msg.title.slice(0, 200) : '',
+        severity: ['info', 'warning', 'error', 'critical'].includes(msg.severity) ? msg.severity : 'info',
+        timestamp: new Date().toISOString(),
+      },
+    });
+    appendScar('WEBSOCKET_ALERT_BROADCAST', 'ALLOW', ws.ownerSession.identity_id, {
+      session_ref: ws.ownerSession.session_id,
+    });
     for (const client of clients) {
       if (client !== ws && client.readyState === 1) client.send(out);
     }
@@ -676,8 +720,8 @@ server.on('error', (err) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, '127.0.0.1', () => {
-    console.log(`[node-bridge] listening on 127.0.0.1:${PORT} (TLS=${Boolean(useTLS)}) mode=${NETWORK_MODE}`);
+  server.listen(PORT, BIND_HOST, () => {
+    console.log(`[node-bridge] listening on ${BIND_HOST}:${PORT} (TLS=${Boolean(useTLS)}) mode=${NETWORK_MODE}`);
   });
 }
 
