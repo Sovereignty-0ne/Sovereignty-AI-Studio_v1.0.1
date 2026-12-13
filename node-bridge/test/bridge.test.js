@@ -112,6 +112,30 @@ describe('Node Bridge – Notify', () => {
     assert.equal(r.status, 401);
   });
 
+  it('rejects a valid session that lacks the requested capability', async () => {
+    const r = await request('/api/bridge/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ownerHeaders(['health.read']) },
+      body: JSON.stringify({ type: 'test', title: 'Wrong scope' }),
+    });
+    assert.equal(r.status, 403);
+    assert.equal(r.body.code, 'OWNER_CAPABILITY_MISSING');
+  });
+
+  it('rejects a tampered owner-session signature', async () => {
+    const proof = ownerSession(['alerts.broadcast']).split('.');
+    const r = await request('/api/bridge/notify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Sovereignty-Owner-Session': proof[0] + '.' + Buffer.alloc(32).toString('base64url'),
+      },
+      body: JSON.stringify({ type: 'test', title: 'Forged' }),
+    });
+    assert.equal(r.status, 401);
+    assert.equal(r.body.code, 'SESSION_PROOF_SIGNATURE_INVALID');
+  });
+
   it('rejects missing fields after owner authorization', async () => {
     const r = await request('/api/bridge/notify', {
       method: 'POST',
@@ -205,7 +229,7 @@ describe('Node Bridge – WebSocket', () => {
 
 describe('Node Bridge – Status', () => {
   it('GET /api/bridge/status returns service health', async () => {
-    const r = await request('/api/bridge/status');
+    const r = await request('/api/bridge/status', { headers: ownerHeaders(['health.read']) });
     assert.equal(r.status, 200);
     assert.equal(r.body.status, 'healthy');
     assert.ok(r.body.services);
