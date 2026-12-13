@@ -138,7 +138,7 @@ pub fn make_audit_event(seq: u64, grant: &Grant, decision: AccessDecision, reaso
 }
 
 #[cfg(test)]
-mod tests {
+mod tulip_tests {
     use super::*;
     fn fixture() -> (AuthorizationEngine, Grant) {
         let mut e = AuthorizationEngine::new();
