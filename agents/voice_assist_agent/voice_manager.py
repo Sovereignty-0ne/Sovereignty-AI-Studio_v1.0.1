@@ -28,26 +28,28 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 def _synth_to_bytes(text: str) -> Optional[bytes]:
-    """Synthesise *text* to WAV bytes using pyttsx3, or return None."""
+    """Synthesise text to WAV bytes and always remove the temporary audio file."""
+    tmp_path: Optional[str] = None
     try:
         import pyttsx3  # type: ignore
+        import tempfile
 
         engine = pyttsx3.init()
-        buf = io.BytesIO()
-
-        # pyttsx3 can save to file; write to temp path
-        import tempfile
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             tmp_path = tmp.name
         engine.save_to_file(text, tmp_path)
         engine.runAndWait()
         with open(tmp_path, "rb") as fh:
-            data = fh.read()
-        os.unlink(tmp_path)
-        return data
+            return fh.read()
     except Exception as exc:
         logger.debug("TTS synthesis failed: %s", exc)
         return None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except OSError as exc:
+                logger.warning("TTS temporary file cleanup failed: %s", exc)
 
 
 def _tts_b64(text: str) -> Optional[str]:
