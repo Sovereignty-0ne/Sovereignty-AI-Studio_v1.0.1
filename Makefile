@@ -1,52 +1,120 @@
 .DEFAULT_GOAL := all
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
 
 CA_DIR := ca
 CA_KEY := $(CA_DIR)/private/ca.key
 CA_CRT := $(CA_DIR)/certs/ca.crt
 CA_CNF := ca.cnf
+CA_CRL := $(CA_DIR)/crl/ca.crl.pem
 
-.PRECIOUS: $(CA_KEY)
-
-.phony: all dirs ca service client clean
+.PHONY: all dirs ca service client revoke fingerprint clean clean-plan
 
 all: dirs ca service client
 
+# Preserve an existing CA database and serial counter; initialize only when absent.
 dirs:
 	mkdir -p $(CA_DIR)/certs $(CA_DIR)/crl $(CA_DIR)/newcerts $(CA_DIR)/private
-	touch $(CA_DIR)/index.txt
-	echo 1000 > $(CA_DIR)/serial
+	if [ ! -e $(CA_DIR)/index.txt ]; then : > $(CA_DIR)/index.txt; printf '%s\\n' 'CA_INDEX=INITIALIZED'; else printf '%s\\n' 'CA_INDEX=PRESERVED'; fi
+	if [ ! -s $(CA_DIR)/serial ]; then printf '%s\\n' '1000' > $(CA_DIR)/serial; printf '%s\\n' 'CA_SERIAL=INITIALIZED'; else printf 'CA_SERIAL=PRESERVED value='; cat $(CA_DIR)/serial; fi
 
-# Root CA: P-384, 10-year validity, SHA-384
+# Root CA: P-384, 10-year validity, SHA-384. Existing key/cert material is never overwritten.
 ca: dirs $(CA_KEY)
-	openssl req -x509 -new -sha384 -days 3650 -key $(CA_KEY) -out $(CA_CRT) -config $(CA_CNF) -extensions v3_ca
-	ln -sfn ca.crt $(CA_DIR)/cacert.pem
+	if [ -s $(CA_CRT) ]; then
+		printf '%s\\n' 'CA_CERT=PRESERVED'
+		openssl x509 -in $(CA_CRT) -noout -fingerprint -sha384
+	else
+		openssl req -x509 -new -sha384 -days 3650 -key $(CA_KEY) -out $(CA_CRT) -config $(CA_CNF) -extensions v3_ca
+		printf '%s\\n' 'CA_CERT=CREATED'
+	fi
+	if [ -L $(CA_DIR)/cacert.pem ]; then
+		if [ "$$(readlink $(CA_DIR)/cacert.pem)" = "ca.crt" ]; then printf '%s\\n' 'CA_ALIAS=PRESERVED'; else printf '%s\\n' 'status=FAIL_RECOVERABLE' >&2; printf '%s\\n' 'reason=Existing CA alias points elsewhere; it was not replaced.' >&2; printf '%s\\n' 'next=Inspect ca/cacert.pem and update the alias only after owner review.' >&2; exit 5; fi
+	elif [ -e $(CA_DIR)/cacert.pem ]; then
+		printf '%s\\n' 'status=REQUIRE_CONFIRMATION' >&2
+		printf '%s\\n' 'reason=ca/cacert.pem exists and is not the expected symlink; it was preserved.' >&2
+		printf '%s\\n' 'next=Inspect and archive the existing path explicitly before creating the alias.' >&2
+		exit 5
+	else
+		ln -s ca.crt $(CA_DIR)/cacert.pem
+		printf '%s\\n' 'CA_ALIAS=CREATED'
+	fi
 
 $(CA_KEY):
 	mkdir -p $(CA_DIR)/private
-	openssl ecparam -name prime256v1 -genkey -noout -out $(CA_KEY)
+	openssl ecparam -name secp384r1 -genkey -noout -out $(CA_KEY)
 	chmod 600 $(CA_KEY)
+	printf '%s\\n' 'CA_PRIVATE_KEY=CREATED'
 
-# Service cert for the GATEONE verifier (serverAuth)
+# Existing service identity pairs are preserved. Partial pairs require explicit review.
 service: ca
-	openssl req -new -newkey ec -name prime256v1 -keyout gateone-server.key -out gateone-server.csr -nodes -config $(CA_CNF) -reqexts server_cert
-	openssl ca -batch -config $(CA_CNF) -extensions server_cert -days 90 -in gateone-server.csr -out gateone-server.crt
-	rm gateone-server.csr
+	if [ -s gateone-server.key ] && [ -s gateone-server.crt ]; then
+		printf '%s\\n' 'SERVICE_IDENTITY=PRESERVED'
+		openssl x509 -in gateone-server.crt -noout -fingerprint -sha384
+	elif [ -e gateone-server.key ] || [ -e gateone-server.crt ] || [ -e gateone-server.csr ]; then
+		printf '%s\\n' 'status=REQUIRE_CONFIRMATION' >&2
+		printf '%s\\n' 'reason=Partial GateOne service certificate material exists; no file was overwritten.' >&2
+		printf '%s\\n' 'next=Inspect the existing key, certificate, and CSR; archive them before generating a replacement pair.' >&2
+		exit 5
+	else
+		openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout gateone-server.key -out gateone-server.csr -nodes -config $(CA_CNF) -reqexts server_cert
+		openssl ca -batch -config $(CA_CNF) -extensions server_cert -days 90 -in gateone-server.csr -out gateone-server.crt
+		printf 'CSR_PRESERVED=%s\\n' 'gateone-server.csr'
+		openssl x509 -in gateone-server.crt -noout -fingerprint -sha384
+	fi
 
-# Client cert for Keycloak (clientAuth) - used by the script authenticator
+# Existing client identity pairs are preserved. Partial pairs require explicit review.
 client: ca
-	openssl req -new -newkey ec -name prime256v1 -keyout keycloak-client.key -out keycloak-client.csr -nodes -config $(CA_CNF) -reqexts client_cert
-	openssl ca -batch -config $(CA_CNF) -extensions client_cert -days 90 -in keycloak-client.csr -out keycloak-client.crt
-	rm keycloak-client.csr
+	if [ -s keycloak-client.key ] && [ -s keycloak-client.crt ]; then
+		printf '%s\\n' 'CLIENT_IDENTITY=PRESERVED'
+		openssl x509 -in keycloak-client.crt -noout -fingerprint -sha384
+	elif [ -e keycloak-client.key ] || [ -e keycloak-client.crt ] || [ -e keycloak-client.csr ]; then
+		printf '%s\\n' 'status=REQUIRE_CONFIRMATION' >&2
+		printf '%s\\n' 'reason=Partial Keycloak client certificate material exists; no file was overwritten.' >&2
+		printf '%s\\n' 'next=Inspect the existing key, certificate, and CSR; archive them before generating a replacement pair.' >&2
+		exit 5
+	else
+		openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout keycloak-client.key -out keycloak-client.csr -nodes -config $(CA_CNF) -reqexts client_cert
+		openssl ca -batch -config $(CA_CNF) -extensions client_cert -days 90 -in keycloak-client.csr -out keycloak-client.crt
+		printf 'CSR_PRESERVED=%s\\n' 'keycloak-client.csr'
+		openssl x509 -in keycloak-client.crt -noout -fingerprint -sha384
+	fi
 
-# Revoke a cert and regenerate the CRL
+# Revoke a cert and regenerate the CRL while preserving the previous CRL.
 revoke:
-	@read -p "Enter cert to revoke (e.g. gateone-server.crt): " cert; \
-	openssl ca -config $(CA_CNF) -revoke $$cert
-	openssl ca -config $(CA_CNF) -gencrl -out $(CA_DIR)/crl/ca.crl.pem
+	@read -r -p "Enter cert to revoke (e.g. gateone-server.crt): " cert; \
+	test -s "$$cert"; \
+	openssl ca -config $(CA_CNF) -revoke "$$cert"; \
+	if [ -s $(CA_CRL) ]; then cp -p $(CA_CRL) "$(CA_CRL).backup.$$(date -u +%Y%m%dT%H%M%SZ)"; fi; \
+	tmp_crl="$(CA_CRL).next.$$$$"; \
+	openssl ca -config $(CA_CNF) -gencrl -out "$$tmp_crl"; \
+	test -s "$$tmp_crl"; \
+	mv "$$tmp_crl" $(CA_CRL); \
+	printf 'CRL_UPDATED=%s\\n' "$(CA_CRL)"
 
-# Show the CA cert fingerprint for pinning
 fingerprint: ca
 	openssl x509 -in $(CA_CRT) -noout -fingerprint -sha384
 
+clean-plan:
+	@printf '%s\\n' 'status=PLAN'
+	@for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
+		if [ -e "$$path" ] || [ -L "$$path" ]; then printf 'ARCHIVE_CANDIDATE=%s\\n' "$$path"; fi; \
+	done
+	@printf '%s\\n' 'next=Review the archive candidates; no files were changed.'
+
+# Reversible archive only. No recursive deletion; explicit owner approval is required.
 clean:
-	rm -rf $(CA_DIR) gateone-server.* keycloak-client.*
+	@if [ "$${OWNER_APPROVED_CA_CLEAN:-0}" != "1" ]; then \
+		printf '%s\\n' 'status=REQUIRE_CONFIRMATION' >&2; \
+		printf '%s\\n' 'reason=This target archives CA private keys, CA database state, certificates, and CSRs.' >&2; \
+		printf '%s\\n' 'next=Run make clean-plan, review each candidate, then set OWNER_APPROVED_CA_CLEAN=1 to move them into timestamped archives.' >&2; \
+		exit 5; \
+	fi
+	@stamp="$$(date -u +%Y%m%dT%H%M%SZ)"; \
+	for path in "$(CA_DIR)" gateone-server.* keycloak-client.*; do \
+		if [ -e "$$path" ] || [ -L "$$path" ]; then \
+			archive="$$path.archive.$$stamp"; \
+			if [ -e "$$archive" ] || [ -L "$$archive" ]; then printf 'FAIL_RECOVERABLE: archive destination already exists: %s\\n' "$$archive" >&2; exit 6; fi; \
+			mv -- "$$path" "$$archive"; \
+			printf 'ARCHIVED=%s\n' "$$archive"; \
+		fi; \
+	done
