@@ -12,6 +12,7 @@ const testSigningKey = 'test-owner-session-signing-key-32-bytes-minimum';
 process.env.SOVEREIGN_OWNER_ID = 'owner:test';
 process.env.SOVEREIGN_SESSION_SIGNING_KEY = testSigningKey;
 process.env.SCAR_LOG_PATH = path.join(testLogDir, 'bridge.scar.jsonl');
+process.env.GATEWAY_URL = 'http://gateway:9001';
 
 function ownerSession(capabilities, overrides = {}) {
   const payload = {
@@ -180,6 +181,30 @@ async function connectAlertsWithoutCompression(capabilities = ['alerts.read', 'a
   });
   return ws;
 }
+
+describe('Node Bridge – platform route authorization', () => {
+  it('denies platform operations without owner session proof', async () => {
+    const r = await request('/api/platforms/twitch/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(r.status, 401);
+  });
+
+  it('permits only the scoped internal gateway hop in offline mode', async () => {
+    const r = await request('/api/platforms/twitch/connect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...ownerHeaders(['platform.connect']) },
+      body: JSON.stringify({}),
+    });
+    // The CI process has no gateway service. A 502 means the internal hop was
+    // attempted; 503/OFFLINE_NETWORK_BLOCKED would mean internal DNS was denied.
+    assert.equal(r.status, 502);
+    assert.equal(r.body.code, undefined);
+    assert.match(r.body.target, /^http:\/\/gateway:9001$/);
+  });
+});
 
 describe('Node Bridge – WebSocket', () => {
   it('rejects an alerts WebSocket handshake without a signed owner session', async () => {
