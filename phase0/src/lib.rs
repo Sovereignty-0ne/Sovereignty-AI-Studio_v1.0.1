@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -57,7 +56,12 @@ fn canonical_event_bytes(e: &AuditEvent) -> Vec<u8> {
     )).expect("audit event serialization must be infallible")
 }
 fn event_hash(e: &AuditEvent) -> String {
-    let mut h = Sha256::new(); h.update(canonical_event_bytes(e)); format!("{:x}", h.finalize())
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&canonical_event_bytes(e));
+    let mut output = [0u8; 64];
+    hasher.finalize_xof().fill(&mut output);
+    let encoded = output.iter().map(|byte| format!("{:02x}", byte)).collect::<Vec<_>>().join("");
+    format!("blake3-512:{encoded}")
 }
 
 #[derive(Default)]
@@ -420,14 +424,17 @@ impl Receipt {
 
         // Length-prefix each field so delimiters inside values cannot
         // create ambiguous encodings.
-        let mut hasher = Sha256::new();
+        let mut hasher = blake3::Hasher::new();
         for field in fields {
             let bytes = field.as_bytes();
             hasher.update((bytes.len() as u64).to_be_bytes());
             hasher.update(bytes);
         }
 
-        format!("{:x}", hasher.finalize())
+        let mut output = [0u8; 64];
+        hasher.finalize_xof().fill(&mut output);
+        let encoded = output.iter().map(|byte| format!("{:02x}", byte)).collect::<Vec<_>>().join("");
+        format!("blake3-512:{encoded}")
     }
 }
 
@@ -724,7 +731,7 @@ fn is_closing_fence(line: &str, fence_char: char, min_len: usize) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+mod tulip_tests {
     use super::*;
 
     #[test]
