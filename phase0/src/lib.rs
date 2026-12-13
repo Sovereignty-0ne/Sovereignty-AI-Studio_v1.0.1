@@ -154,11 +154,7 @@ mod tests {
 
 
 
-use chrono::{
-    DateTime, FixedOffset, Local, SecondsFormat, Utc,
-};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use chrono::{DateTime, FixedOffset, Local, SecondsFormat, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -726,7 +722,7 @@ fn is_closing_fence(line: &str, fence_char: char, min_len: usize) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+mod tulip_tests {
     use super::*;
 
     #[test]
