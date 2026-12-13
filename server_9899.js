@@ -320,6 +320,26 @@ wss.on('connection', (ws, req) => {
 
     const { type, text, query, mode, token, role, name, data: msgData } = msg;
 
+    // identityContext is populated only by a trusted server-side OIDC adapter.
+    // Never accept identity, role, subject, or capabilities from a WebSocket payload.
+    function requireIdentityCapability(capability) {
+      const identity = ws.identityContext;
+      if (!identity || identity.verified !== true ||
+          typeof identity.subject_id !== 'string' ||
+          !Array.isArray(identity.capabilities) ||
+          !identity.capabilities.includes(capability)) {
+        audit('AUTHZ_DENIED', capability, wsId);
+        ws.send(JSON.stringify({
+          type: 'error',
+          code: 'AUTHZ_DENIED',
+          capability,
+          reason: 'No verified identity-provider session with this scoped capability is bound to the connection.',
+        }));
+        return false;
+      }
+      return true;
+    }
+
     // ── SPEAK (Piper TTS) ──────────────────────────────────────────
     if (type === 'speak') {
       if (!text || typeof text !== 'string') {
@@ -337,6 +357,7 @@ wss.on('connection', (ws, req) => {
 
     // ── DDG SEARCH ────────────────────────────────────────────────
     if (type === 'ddg_search') {
+      if (!requireIdentityCapability('network.public_search')) return;
       try {
         const result = await ddgProxy(query || '', mode || 'live', wsId);
         ws.send(JSON.stringify({ type: 'ddg_result', ...result }));
@@ -348,20 +369,20 @@ wss.on('connection', (ws, req) => {
 
     // ── MFA TOKEN GENERATE ────────────────────────────────────────
     if (type === 'mfa_gen') {
-      const tok = generateMFAToken(role || 'unknown', name || 'unknown');
-      ws.send(JSON.stringify({ type: 'mfa_token', token: tok }));
+      audit('MFA_TOKEN_GEN_DENIED', 'MFA issuer is not configured', wsId);
+      ws.send(JSON.stringify({ type: 'error', code: 'MFA_PROVIDER_NOT_CONFIGURED', reason: 'A random bearer token is not a second factor. Configure a verified identity-provider MFA challenge adapter.' }));
       return;
     }
 
     // ── MFA TOKEN VERIFY ──────────────────────────────────────────
     if (type === 'mfa_verify') {
-      const result = verifyMFAToken(token);
-      ws.send(JSON.stringify({ type: 'mfa_result', ...result }));
+      ws.send(JSON.stringify({ type: 'mfa_result', ok: false, reason: 'MFA_PROVIDER_NOT_CONFIGURED' }));
       return;
     }
 
     // ── KC SESSION SAVE ───────────────────────────────────────────
     if (type === 'kc_save') {
+      if (!requireIdentityCapability('identity.session.manage')) return;
       saveKCSession(wsId, msgData || {});
       ws.send(JSON.stringify({ type: 'kc_saved', wsId }));
       return;
@@ -369,6 +390,7 @@ wss.on('connection', (ws, req) => {
 
     // ── KC SESSION LOAD ───────────────────────────────────────────
     if (type === 'kc_load') {
+      if (!requireIdentityCapability('identity.session.read')) return;
       const session = loadKCSession(wsId);
       ws.send(JSON.stringify({ type: 'kc_session', session }));
       return;
@@ -376,6 +398,7 @@ wss.on('connection', (ws, req) => {
 
     // ── AUDIT EXPORT ──────────────────────────────────────────────
     if (type === 'audit_export') {
+      if (!requireIdentityCapability('audit.read')) return;
       try {
         const logs = fs.readFileSync(CFG.auditLog, 'utf8').split('\n').filter(Boolean).slice(-100);
         ws.send(JSON.stringify({ type: 'audit_data', logs: logs.map(l=>{try{return JSON.parse(l);}catch{return l;}}) }));
@@ -393,6 +416,7 @@ wss.on('connection', (ws, req) => {
 
     // ── AGENT ROUTING ──────────────────────────────────────────────
     if (type === 'agent_request') {
+      if (!requireIdentityCapability('provider.invoke')) return;
       const agent = String(msg.agent || '').toLowerCase();
       const payload = msg.payload || {};
       const result = await aiProxy(agent, payload);
@@ -440,6 +464,7 @@ wss.on('connection', (ws, req) => {
 
     // ── SET PIPER MODEL ────────────────────────────────────────────
     if (type === 'set_model') {
+      if (!requireIdentityCapability('runtime.configure')) return;
       // Sanitize path — no traversal. Mirror PiperTTSService model path logic.
       const safe_model = (msg.model||'').replace(/[.][.]/g,'').replace(/[/\\]/g,'');
       const modelPath = path.join(process.cwd(), 'models', safe_model + '.onnx');
@@ -491,6 +516,7 @@ wss.on('connection', (ws, req) => {
 
     // ── MEMORY CARDS (cross-session AI context handoff) ────────────
     if (type === 'memory_save') {
+      if (!requireIdentityCapability('memory.write')) return;
       const key = (msg.role||'anon') + '_' + (msg.user||'anon');
       if (!memStore[key]) memStore[key]=[];
       memStore[key].unshift({ ts:Date.now(), title:msg.title||'', content:msg.content||'' });
@@ -500,6 +526,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (type === 'memory_get') {
+      if (!requireIdentityCapability('memory.read')) return;
       const key = (msg.role||'anon') + '_' + (msg.user||'anon');
       ws.send(JSON.stringify({ type:'memory_result', cards:(memStore[key]||[]).slice(0,10) }));
       return;
@@ -507,6 +534,7 @@ wss.on('connection', (ws, req) => {
 
     // ── COLLABORATION BROADCAST (user↔user, user↔AI) ───────────────
     if (type === 'collab_broadcast') {
+      if (!requireIdentityCapability('memory.share')) return;
       let sent = 0;
       wss.clients.forEach(c => {
         if (c !== ws && c.readyState === 1) {
