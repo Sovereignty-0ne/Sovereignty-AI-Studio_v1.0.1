@@ -189,6 +189,43 @@ class DurableSCARLedger:
     def events(self) -> tuple[SCAREvent, ...]:
         return tuple(self._load_verified())
 
+    @property
+    def durable(self) -> bool:
+        """True only for this fsynced, signature-verified persistent adapter."""
+        return True
+
+    def record(
+        self,
+        *,
+        kind: str,
+        actor: str,
+        payload: Mapping[str, Any],
+        event_class: EventClass | str = EventClass.SYSTEM,
+        capability_id: str | None = None,
+        route_trace: Mapping[str, Any] | None = None,
+        classification_level: int = 0,
+        timestamp: str | None = None,
+    ) -> SCAREvent:
+        """Watcher-compatible adapter over the canonical signed append API."""
+        if not isinstance(kind, str) or not kind.strip():
+            raise ValueError("SCAR record kind must be a non-empty string")
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("SCAR record actor must be a non-empty string")
+        if not isinstance(payload, Mapping):
+            raise TypeError("SCAR record payload must be a mapping")
+        metadata = dict(payload)
+        metadata["actor_id"] = actor
+        return self.append_event(
+            kind,
+            actor=SCARActor.DEVICE,
+            event_class=event_class,
+            capability_id=capability_id,
+            route_trace=dict(route_trace) if route_trace is not None else None,
+            classification_level=classification_level,
+            metadata=metadata,
+            timestamp=timestamp,
+        )
+
     def append_event(
         self,
         event_type: str,
