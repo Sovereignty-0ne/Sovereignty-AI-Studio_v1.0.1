@@ -70,9 +70,9 @@ def _tts_b64(text: str) -> Optional[str]:
 
 _WIZARD_STEPS = [
     "Welcome to Sovereignty AI Studio. Let's get you set up.",
-    "Please say your username or type it in the box.",
-    "Now say your password or use the password field.",
-    "You're all set! Say 'go to dashboard' to continue.",
+    "Enter your account identifier in the secure sign-in form. Do not speak credentials.",
+    "Complete authentication in the protected identity-provider window. Voice input never captures passwords or recovery codes.",
+    "Setup guidance is complete. Dashboard access still requires verified identity and an authorized session.",
 ]
 
 
@@ -154,10 +154,17 @@ class VoiceAssistAgent:
         )
 
     async def _login(self, payload: Dict[str, Any]) -> str:
-        username = payload.get("username", "")
-        if username:
-            return f"Logging in as {username}. Please confirm your password."
-        return "Please say or enter your username to log in."
+        """Never authenticate from a spoken name or an unverified payload.
+
+        Account authentication belongs to the configured identity provider.
+        This agent only guides the user to its protected sign-in surface.
+        """
+        return (
+            "Voice assistant cannot authenticate an account or assign a role. "
+            "Complete sign-in through the configured identity provider using "
+            "the protected credential interface. Repository permissions are "
+            "then evaluated by GitHub, not inferred from your spoken role."
+        )
 
     async def _navigate(self, payload: Dict[str, Any]) -> str:
         target = payload.get("target", "")
