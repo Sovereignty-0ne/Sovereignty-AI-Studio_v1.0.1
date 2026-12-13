@@ -143,7 +143,8 @@ previous_target=""
 backup_link=""
 if [[ -L "$current" ]]; then
   previous_target="$(readlink "$current")"
-  backup_link="${current}.previous.$(date -u +%Y%m%dT%H%M%SZ).$$"
+  backup_link="${current}.previous.$(date -u +%Y%m%dT%H%M%SZ).$"
+fi
 
 if ! append_receipt "RELEASE_PREPARED" "$previous_target" "$backup_link"; then
   printf '%s\n' 'status=FAIL_RECOVERABLE' >&2
