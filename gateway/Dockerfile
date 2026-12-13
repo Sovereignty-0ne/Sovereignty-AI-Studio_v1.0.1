@@ -2,7 +2,9 @@ FROM python:3.13
 
 WORKDIR /app
 
-RUN pip install --no-cache-dir aiohttp httpx
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libespeak-ng1 \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir aiohttp httpx pyttsx3==2.99
 
 COPY agents/ ./agents/
 COPY event_bus/ ./event_bus/
