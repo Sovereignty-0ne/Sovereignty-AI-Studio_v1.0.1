@@ -130,3 +130,24 @@ async def test_gateway_fails_explicitly_when_verifier_configuration_is_missing(m
     )
     assert response.status == 503
     assert json.loads(response.text)["code"] == "OWNER_SESSION_VERIFIER_NOT_CONFIGURED"
+
+
+@pytest.mark.asyncio
+async def test_gateway_platform_connection_requires_its_own_capability(monkeypatch):
+    monkeypatch.setenv("SOVEREIGN_OWNER_ID", "owner:test")
+    monkeypatch.setenv("SOVEREIGN_SESSION_SIGNING_KEY", SIGNING_KEY)
+
+    allowed = FakeRequest(
+        "/api/platforms/twitch/connect",
+        make_proof(["platform.connect"]),
+    )
+    response = await owner_session_middleware(allowed, _handler)
+    assert response.status == 200
+
+    denied = FakeRequest(
+        "/api/platforms/twitch/connect",
+        make_proof(["ai.inference"]),
+    )
+    response = await owner_session_middleware(denied, _handler)
+    assert response.status == 403
+    assert json.loads(response.text)["code"] == "OWNER_CAPABILITY_MISSING"
