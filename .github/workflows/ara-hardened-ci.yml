@@ -92,6 +92,10 @@ jobs:
         shell: bash
         run: bash tests/test_deploy_sovereign.sh
 
+      - name: Verify CA database and reversible cleanup contract
+        shell: bash
+        run: bash tests/test_makefile_ca_preservation.sh
+
       - name: Validate local-state contract
         shell: bash
         run: bash scripts/validate-local-state.sh
