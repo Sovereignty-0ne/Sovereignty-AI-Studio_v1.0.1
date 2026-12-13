@@ -472,6 +472,7 @@ app.post('/api/bridge/notify', requireOwnerCapability('alerts.broadcast'), (req,
     code: typeof body.code === 'string' ? body.code.slice(0, 80) : undefined,
     timestamp: new Date().toISOString(),
   };
+  appendScar('ALERT_BROADCAST', 'ALLOW', req.ownerSession.identity_id, { session_ref: req.ownerSession.session_id, alert_type: alert.type, severity: alert.severity });
   const payload = JSON.stringify(alert);
   let delivered = 0;
   for (const client of clients) {
@@ -607,7 +608,7 @@ server.on('upgrade', (request, socket, head) => {
       appendScar('WEBSOCKET_CAPABILITY_DENIED', 'DENY', 'anonymous', {
         capability: 'alerts.read', reason,
       });
-      socket.write('HTTP/1.1 401 Unauthorized\\r\\nConnection: close\\r\\n\\r\\n');
+      socket.write('HTTP/1.1 401 Unauthorized\r\\nConnection: close\\r\\n\\r\\n');
       socket.destroy();
       return;
     }
