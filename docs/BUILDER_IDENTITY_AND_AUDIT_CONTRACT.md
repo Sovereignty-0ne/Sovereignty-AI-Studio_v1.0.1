@@ -133,7 +133,7 @@ Each audit event has a controlled event code and human-readable label, plus:
 
 Hash chaining detects edits, deletion, insertion, and reordering within the retained chain. It does not by itself prove who created the records, prevent truncation of the entire file, or protect against a compromised device owner/root process. Stronger assurance requires signed checkpoints/segments, protected key custody, external or independently controlled checkpoint anchoring, and verifier tooling. Secure Enclave signing is platform- and key-type-dependent; do not claim it is available for arbitrary algorithms.
 
-The Studio bridge now routes its operational events through the existing SCAR logger rather than writing a 16-hex-character unchained SHA-256 value. The logger uses full SHA-256 record hashes and fsyncs each append. This is a single-process append contract; multi-process writers require a transactional ledger service or OS-level interprocess lock before production.
+The active Docker entry point, node-bridge/server.js, now routes owner-session decisions, network decisions, and alert broadcasts through the existing SCAR logger. The legacy server_9899.js path was also switched from a truncated unchained digest to the same logger, but it is not the Docker Compose entry point. The logger uses full SHA-256 record hashes and fsyncs each append. This is a single-process append contract; multi-process writers require a transactional ledger service or OS-level interprocess lock before production.
 
 ## 8. Deployment and runtime configuration rules
 
@@ -158,10 +158,10 @@ Git branches can represent workflow or visibility projections, but branch names 
 | Voice password prompt removed | Code changed; CI verification pending |
 | Spoken username/role login | No longer grants or claims authentication; code changed |
 | Bridge audit chain | Connected to existing SCAR logger; CI verification pending |
-| Bridge privileged capability checks | Server-side session context required; OIDC binder not yet implemented |
+| Docker bridge HTTP routes | HMAC-signed owner-session proof and exact capability checked; CI verification pending |\n| Docker bridge session issuer | NOT CONFIGURED; verifier exists, but no production issuer bound to GateOne / OIDC yet |\n| Docker bridge WebSocket alerts | Signed alerts.read handshake; alerts.broadcast capability required; CI verification pending |\n| Docker build wiring | Compose now builds the root context and includes the shared verifier + SCAR modules; image build NOT_RUN |\n| Direct subprocess execution | Disabled until task-bound GateOne/DevAssist execution adapter exists |
 | MFA | Disabled until a real identity-provider challenge adapter exists |
 | Keycloak session persistence | Disabled in the bridge until a verified session adapter exists |
-| Memory partitioning | Owner-private / Living Room keys are identity-scoped; in-memory storage remains non-durable |
+| Legacy bridge memory partitioning | Owner-private / Living Room keys are identity-scoped; in-memory storage remains non-durable and the legacy bridge is not the Compose entry point |
 | Builder identity registry | Existing identity core is a building block; end-to-end OIDC/GitHub/resource authorization binding remains incomplete |
 | Secure Enclave signing | NOT_RUN / platform-specific validation required |
 | Production deployment | NOT AUTHORIZED / NOT RUN |
