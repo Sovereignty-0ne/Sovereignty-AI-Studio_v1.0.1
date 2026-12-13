@@ -26,6 +26,13 @@ staging_dir=""
 
 mkdir -p "$root" "$scar_root" "$(dirname "$current")"
 
+if [[ -e "$current" && ! -L "$current" ]]; then
+  printf '%s\n' 'status=REQUIRE_CONFIRMATION' >&2
+  printf 'reason=Current release path exists but is not a symbolic link: %s\n' "$current" >&2
+  printf '%s\n' 'next=Inspect and back up the existing path manually; this script will not replace it or create a release.' >&2
+  exit 5
+fi
+
 if [[ ! -d "$source_dist" ]]; then
   printf 'status=FAIL_RECOVERABLE\n' >&2
   printf 'reason=Source distribution directory does not exist: %s\n' "$source_dist" >&2
@@ -137,12 +144,6 @@ backup_link=""
 if [[ -L "$current" ]]; then
   previous_target="$(readlink "$current")"
   backup_link="${current}.previous.$(date -u +%Y%m%dT%H%M%SZ).$$"
-elif [[ -e "$current" ]]; then
-  printf '%s\n' 'status=REQUIRE_CONFIRMATION' >&2
-  printf 'reason=Current release path exists but is not a symbolic link: %s\n' "$current" >&2
-  printf '%s\n' 'next=Inspect and back up the existing path manually; this script will not replace it.' >&2
-  exit 5
-fi
 
 if ! append_receipt "RELEASE_PREPARED" "$previous_target" "$backup_link"; then
   printf '%s\n' 'status=FAIL_RECOVERABLE' >&2
