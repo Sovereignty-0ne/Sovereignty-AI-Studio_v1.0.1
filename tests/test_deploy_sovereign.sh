@@ -94,4 +94,4 @@ assert all(item["schema"] == "SCAR-DEPLOYMENT-RECEIPT-v2" for item in records)
 print(f"PASS: append-only SCAR receipts={len(records)}")
 PY
 
-printf '%s\n' 'DEPLOY_SO VEREIGN_CONTRACT=PASS'
+printf '%s\n' 'DEPLOY_SOVEREIGN_CONTRACT=PASS'
