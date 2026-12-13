@@ -4,8 +4,8 @@ The gateway is the single entry point for the multi-agent system.  It:
 1. Creates a shared JudgeAgent
 2. Creates and wires all specialist agents (AI Router, Plugin, Platform, Voice)
 3. Starts the event bus processing loop
-4. Runs an example task pipeline that exercises every agent
-5. Exposes a minimal HTTP API (GATEWAY_PORT, default 9001) for external control
+4. Verifies signed owner-session capabilities at the HTTP boundary
+5. Exposes a minimal HTTP API (GATEWAY_PORT, default 9001) for authorized control
 """
 
 import asyncio
@@ -22,6 +22,10 @@ from agents.plugin_agent.plugin_manager import PluginAgent
 from agents.platform_agent.platform_manager import PlatformAgent
 from agents.voice_assist_agent.voice_manager import VoiceAssistAgent
 from event_bus import bus as event_bus
+from backend.coordination.session_authorization import (
+    SessionAuthorizationError,
+    verify_session_proof,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +35,59 @@ _GATEWAY_PORT = int(os.getenv("GATEWAY_PORT", "9001"))
 # ---------------------------------------------------------------------------
 # HTTP handlers
 # ---------------------------------------------------------------------------
+
+_ROUTE_CAPABILITIES = {
+    "/api/chat": "ai.inference",
+    "/api/voice": "voice.command",
+    "/api/judge/log": "judge.read",
+}
+
+
+@web.middleware
+async def owner_session_middleware(request: web.Request, handler):
+    """Re-verify the signed owner session inside the gateway, not only at ingress."""
+    capability = _ROUTE_CAPABILITIES.get(request.path)
+    if capability is None and request.path.startswith("/api/plugins/") and request.path.endswith("/run"):
+        capability = "plugin.execute"
+    if capability is None:
+        return await handler(request)
+
+    owner_id = os.getenv("SOVEREIGN_OWNER_ID", "")
+    signing_key = os.getenv("SOVEREIGN_SESSION_SIGNING_KEY", "")
+    if not owner_id or len(signing_key.encode("utf-8")) < 32:
+        return web.json_response({
+            "status": "UNAVAILABLE",
+            "code": "OWNER_SESSION_VERIFIER_NOT_CONFIGURED",
+            "capability": capability,
+        }, status=503)
+
+    proof = request.headers.get("X-Sovereignty-Owner-Session", "")
+    try:
+        session = verify_session_proof(proof, secret=signing_key.encode("utf-8"))
+    except SessionAuthorizationError as exc:
+        return web.json_response({
+            "status": "DENY",
+            "code": "OWNER_SESSION_INVALID",
+            "reason": str(exc),
+            "capability": capability,
+        }, status=401)
+
+    if session.identity_id != owner_id:
+        return web.json_response({
+            "status": "DENY",
+            "code": "OWNER_IDENTITY_MISMATCH",
+            "capability": capability,
+        }, status=403)
+    if not session.allows(capability):
+        return web.json_response({
+            "status": "DENY",
+            "code": "OWNER_CAPABILITY_MISSING",
+            "capability": capability,
+        }, status=403)
+
+    request["owner_session"] = session
+    return await handler(request)
+
 
 async def health_handler(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok", "service": "sovereignty-gateway"})
@@ -106,7 +163,7 @@ _app: web.Application = web.Application()
 
 
 def _create_app(judge: JudgeAgent) -> web.Application:
-    app = web.Application()
+    app = web.Application(middlewares=[owner_session_middleware])
 
     # Shared agents
     ai_router = AIRouterAgent(judge)
