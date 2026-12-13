@@ -159,10 +159,10 @@ describe('Node Bridge – Notify', () => {
   });
 });
 
-async function connectAlertsWithoutCompression() {
+async function connectAlertsWithoutCompression(capabilities = ['alerts.read', 'alerts.broadcast']) {
   const addr = server.address();
   const ws = new WebSocket(`ws://localhost:${addr.port}/ws/alerts`, {
-    headers: ownerHeaders(['alerts.read', 'alerts.broadcast']),
+    headers: ownerHeaders(capabilities),
   });
   await new Promise((resolve, reject) => {
     ws.once('open', () => {
@@ -179,6 +179,39 @@ async function connectAlertsWithoutCompression() {
 }
 
 describe('Node Bridge – WebSocket', () => {
+  it('rejects an alerts WebSocket handshake without a signed owner session', async () => {
+    const addr = server.address();
+    const ws = new WebSocket(`ws://localhost:${addr.port}/ws/alerts`);
+    const status = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('timeout waiting for handshake rejection')), 3000);
+      ws.once('unexpected-response', (_request, response) => {
+        clearTimeout(timer);
+        resolve(response.statusCode);
+      });
+      ws.once('error', () => {
+        clearTimeout(timer);
+      });
+    });
+    assert.equal(status, 401);
+  });
+
+  it('requires alerts.broadcast in addition to alerts.read for WebSocket writes', async () => {
+    const ws = await connectAlertsWithoutCompression(['alerts.read']);
+    const denial = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('timeout waiting for capability denial')), 3000);
+      ws.on('message', (raw) => {
+        const message = JSON.parse(raw);
+        if (message.code !== 'OWNER_CAPABILITY_MISSING') return;
+        clearTimeout(timer);
+        resolve(message);
+        ws.close();
+      });
+      ws.on('error', (error) => { clearTimeout(timer); reject(error); });
+      ws.send(JSON.stringify({ type: 'alert', title: 'unauthorized' }));
+    });
+    assert.equal(denial.capability, 'alerts.broadcast');
+  });
+
   it('responds to ping with pong', async () => {
     const ws = await connectAlertsWithoutCompression();
 
