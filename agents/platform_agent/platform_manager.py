@@ -140,12 +140,8 @@ class PlatformAgent:
         """Read messages from *connector* and log/dispatch them."""
         try:
             async for message in connector.read_chat():
-                logger.info(
-                    "[%s] %s: %s",
-                    name,
-                    message.get("user"),
-                    message.get("text"),
-                )
+                # Do not persist platform chat content or user handles in operational logs.
+                logger.info("[%s] inbound chat event received", name)
                 # Future: forward to event bus
                 # await send_event("chat_processor", message)
         except asyncio.CancelledError:
