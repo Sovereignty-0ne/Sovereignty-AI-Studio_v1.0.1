@@ -138,7 +138,7 @@ pub fn make_audit_event(seq: u64, grant: &Grant, decision: AccessDecision, reaso
 }
 
 #[cfg(test)]
-mod tulip_tests {
+mod authorization_tests {
     use super::*;
     fn fixture() -> (AuthorizationEngine, Grant) {
         let mut e = AuthorizationEngine::new();
@@ -427,7 +427,7 @@ impl Receipt {
         let mut hasher = blake3::Hasher::new();
         for field in fields {
             let bytes = field.as_bytes();
-            hasher.update((bytes.len() as u64).to_be_bytes());
+            hasher.update(&(bytes.len() as u64).to_be_bytes());
             hasher.update(bytes);
         }
 
