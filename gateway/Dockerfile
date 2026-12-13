@@ -7,6 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libes
 RUN pip install --no-cache-dir aiohttp httpx pyttsx3==2.99
 
 COPY agents/ ./agents/
+COPY backend/coordination/session_authorization.py ./backend/coordination/session_authorization.py
 COPY event_bus/ ./event_bus/
 COPY platform_connectors/ ./platform_connectors/
 COPY plugin_sdk/ ./plugin_sdk/
