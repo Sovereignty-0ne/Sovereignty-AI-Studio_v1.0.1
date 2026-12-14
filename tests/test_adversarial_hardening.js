@@ -7,7 +7,7 @@ const {
   createIdentityRegistry
 } = require('../backend/identity/identity_adapter');
 const { createExecutionPolicy } = require('../backend/policy/execution_policy');
-const { createDevAssistRouter, ROUTE } = require('../backend/coordination/devassist_router');
+const { createDevAssist420Router, ROUTE } = require('../backend/coordination/devassist420_router');
 const { issueAttestation, verifyAttestationGates } = require('../backend/pqc/attestation');
 const { createScarLogger } = require('../backend/audit/scar_logger');
 const { buildCanonicalState } = require('../backend/state/canonical_state');
@@ -26,7 +26,7 @@ registry.register(createParticipantIdentity({
   participant_id: 'part_test', name: 'Test Agent', provider: 'local', role: 'worker', permission_set: ['advise']
 }));
 const policy = createExecutionPolicy();
-const router = createDevAssistRouter({ identityRegistry: registry, policy });
+const router = createDevAssist420Router({ identityRegistry: registry, policy });
 
 // Authority impersonation.
 const ownerSpoof = router.route(canonical, { requester_id: 'unknown-owner', action: 'read' });

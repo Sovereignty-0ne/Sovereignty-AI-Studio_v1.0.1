@@ -17,7 +17,7 @@ const {
 } = require('../backend/inference/router');
 
 const { createXaiAdapter } = require('../backend/inference/xai_adapter');
-const { ROUTE } = require('../backend/coordination/devassist_router');
+const { ROUTE } = require('../backend/coordination/devassist420_router');
 
 let failures = 0;
 

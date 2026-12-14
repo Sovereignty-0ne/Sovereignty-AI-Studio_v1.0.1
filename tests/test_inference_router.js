@@ -21,7 +21,7 @@ const {
 } = require('../backend/identity/identity_adapter');
 
 const { createExecutionPolicy } = require('../backend/policy/execution_policy');
-const { createDevAssistRouter, ROUTE } = require('../backend/coordination/devassist_router');
+const { createDevAssist420Router, ROUTE } = require('../backend/coordination/devassist420_router');
 const { createXaiAdapter, PROVIDER_REASON } = require('../backend/inference/xai_adapter');
 const { createInferenceRouter, INFERENCE_REASON } = require('../backend/inference/router');
 const { executeLocal, LOCAL_REASON } = require('../backend/inference/local_runtime');
@@ -47,7 +47,7 @@ const canonicalOk = loadCanonicalState(stateFile);
 const registry = createIdentityRegistry();
 registry.register(createOwnerIdentity('Appel420'));
 
-const da = createDevAssistRouter({
+const da = createDevAssist420Router({
   identityRegistry: registry,
   policy: createExecutionPolicy()
 });
@@ -78,7 +78,7 @@ check('policy deny route → not executed', () => {
 });
 
 check('resource wait → no execution, still authorized signal', () => {
-  const tightDa = createDevAssistRouter({
+  const tightDa = createDevAssist420Router({
     identityRegistry: registry,
     policy: createExecutionPolicy({ disk_ok: false })
   });

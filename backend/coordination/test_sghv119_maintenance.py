@@ -9,7 +9,7 @@ def _copy_contract_surface(tmp_path: Path) -> Path:
         "frontend/runtime/transport.js": "export const transport = {};",
         "scripts/run-local-ci.py": "print('local')",
         "backend/coordination/execution_contracts.py": "class RouteDecision: pass",
-        "backend/coordination/devassist_adapter.py": '"""does not authorize"""\nif route.decision != "ALLOW":\n    raise PermissionError\nif route.route not in self._allowed_routes:\n    raise PermissionError\n',
+        "backend/coordination/devassist420_adapter.py": '"""does not authorize"""\nif route.decision != "ALLOW":\n    raise PermissionError\nif route.route not in self._allowed_routes:\n    raise PermissionError\n',
         "backend/coordination/task_envelope.py": "class TaskEnvelope: pass",
         "config/ci-mode-registry.json": "{}",
         "integration/repository-registry.json": "{}",
@@ -46,9 +46,9 @@ def test_missing_contract_fails_closed(tmp_path):
     assert any(not check["passed"] for check in result["checks"])
 
 
-def test_missing_devassist_boundary_fails_closed(tmp_path):
+def test_missing_devassist420_boundary_fails_closed(tmp_path):
     root = _copy_contract_surface(tmp_path)
-    (root / "backend/coordination/devassist_adapter.py").write_text(
+    (root / "backend/coordination/devassist420_adapter.py").write_text(
         "class UnsafeAdapter: pass\n", encoding="utf-8"
     )
 

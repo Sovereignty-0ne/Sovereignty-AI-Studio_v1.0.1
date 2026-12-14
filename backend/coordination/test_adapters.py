@@ -1,10 +1,10 @@
-"""Adapter-boundary tests for Genesis, DevAssist, and evidence."""
+"""Adapter-boundary tests for Genesis, DevAssist420, and evidence."""
 from __future__ import annotations
 
 import pytest
 
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
-from backend.coordination.devassist_adapter import DevAssistExecutionAdapter
+from backend.coordination.devassist420_adapter import DevAssist420ExecutionAdapter
 from backend.coordination.evidence_adapter import (
     EvidenceAdapter,
     EvidenceWriteError,
@@ -66,7 +66,7 @@ def test_genesis_rejects_forgeable_owner_authorized_dict() -> None:
 
 def test_genesis_routes_by_mode_without_executing() -> None:
     route = genesis().decide(task(), approved_proof())
-    assert route.route == "devassist"
+    assert route.route == "devassist420"
     assert route.decision == "ALLOW"
     assert route.policy_hash == "sha256:policy"
 
@@ -85,16 +85,16 @@ def test_genesis_rejects_scope_escalation() -> None:
         genesis().decide(wide, narrow)
 
 
-def test_devassist_requires_authorized_local_route() -> None:
-    adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
+def test_devassist420_requires_authorized_local_route() -> None:
+    adapter = DevAssist420ExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     receipt = adapter.execute(task(), route)
     assert receipt.status == "COMPLETED"
     assert receipt.network_accessed is False
 
 
-def test_devassist_rejects_scope_or_route_mismatch() -> None:
-    adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
+def test_devassist420_rejects_scope_or_route_mismatch() -> None:
+    adapter = DevAssist420ExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     other = TaskEnvelope("task-2", "owner", "owner", mode="offline")
     with pytest.raises(ValueError, match="task_id"):
@@ -104,7 +104,7 @@ def test_devassist_rejects_scope_or_route_mismatch() -> None:
 def test_evidence_adapter_delegates_to_existing_stores() -> None:
     scar_events: list[dict] = []
     repmhl_records: list[dict] = []
-    adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
+    adapter = DevAssist420ExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     receipt = adapter.execute(task(), route)
     event = EvidenceAdapter(
@@ -122,7 +122,7 @@ def test_evidence_sink_is_required() -> None:
 
 def test_scar_sink_writes_to_canonical_ledger() -> None:
     ledger = SCARLedger("device:test", TestRoot())
-    adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
+    adapter = DevAssist420ExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     receipt = adapter.execute(task(), route)
     event = EvidenceAdapter(append_scar=SCARLedgerSink(ledger)).record(receipt, route)
@@ -137,7 +137,7 @@ def test_scar_sink_writes_to_canonical_ledger() -> None:
 
 
 def test_scar_append_failure_fails_closed() -> None:
-    adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
+    adapter = DevAssist420ExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     receipt = adapter.execute(task(), route)
 
@@ -150,7 +150,7 @@ def test_scar_append_failure_fails_closed() -> None:
 
 def test_repmhl_failure_fails_closed_after_scar_write() -> None:
     scar_events: list[dict] = []
-    adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
+    adapter = DevAssist420ExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     receipt = adapter.execute(task(), route)
 
