@@ -82,6 +82,7 @@ function timingSafeToken(actual, expected) {
 function createDashboardServer(options = {}) {
   const root = path.resolve(options.root || __dirname);
   const realRoot = fs.realpathSync(root);
+  const upstreamHost = options.upstreamHost || process.env.DASHBOARD_UPSTREAM_HOST || '127.0.0.1';
   const upstreamPort = Number(options.upstreamPort || process.env.PORT_UNIFIED || process.env.NODE_BRIDGE_PORT || 9899);
   const maxProxyBytes = Number(options.maxProxyBytes || 20 * 1024 * 1024);
   const subscriptions = new Map();
@@ -111,12 +112,12 @@ function createDashboardServer(options = {}) {
       json(res, 413, { state: 'DENY', reason: 'REQUEST_TOO_LARGE' });
       return true;
     }
-    const headers = { ...req.headers, host: '127.0.0.1:' + upstreamPort };
+    const headers = { ...req.headers, host: upstreamHost + ':' + upstreamPort };
     for (const name of ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']) {
       delete headers[name];
     }
     const upstream = http.request({
-      hostname: '127.0.0.1', port: upstreamPort, method: req.method,
+      hostname: upstreamHost, port: upstreamPort, method: req.method,
       path: url.pathname + url.search, headers, timeout: 15000
     }, upstreamRes => {
       const responseHeaders = { ...upstreamRes.headers };
@@ -257,7 +258,9 @@ function createDashboardServer(options = {}) {
 
 function start() {
   const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-  if (!['127.0.0.1', '::1', 'localhost'].includes(host)) throw new Error('DASHBOARD_BIND_MUST_BE_LOOPBACK');
+  const loopback = ['127.0.0.1', '::1', 'localhost'].includes(host);
+  const containerBind = host === '0.0.0.0' && process.env.DASHBOARD_ALLOW_NON_LOOPBACK === '1';
+  if (!loopback && !containerBind) throw new Error('DASHBOARD_BIND_MUST_BE_LOOPBACK_OR_EXPLICIT_CONTAINER_BIND');
   const port = Number.parseInt(process.env.PORT || process.env.STATIC_PORT || '9898', 10);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('DASHBOARD_PORT_INVALID');
   const app = createDashboardServer();
