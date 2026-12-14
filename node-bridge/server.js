@@ -44,7 +44,6 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 const { execFile } = require('child_process');
 const { WebSocket: WsClient, WebSocketServer } = require('ws');
 
@@ -563,39 +562,16 @@ server.on('upgrade', (request, socket, head) => {
   });
 });
 
-function handleWsExec(msg, ws) {
-  if (!ALLOW_UNTRUSTED_CODE_EXEC) {
-    ws.send(JSON.stringify({ type: 'exec_result', error: 'Code execution disabled' }));
-    return;
-  }
-  const code = (msg && msg.code) || '';
-  if (!code) {
-    ws.send(JSON.stringify({ type: 'exec_result', error: 'No code provided' }));
-    return;
-  }
-  try {
-    const logs = [];
-    const sandbox = {
-      console: {
-        log: (...args) => logs.push(args.map(String).join(' ')),
-        error: (...args) => logs.push('[ERR] ' + args.map(String).join(' ')),
-        warn: (...args) => logs.push('[WARN] ' + args.map(String).join(' ')),
-      },
-      Math, Date, JSON, parseInt, parseFloat, String, Number, Boolean, Array, Object,
-    };
-    const ctx = vm.createContext(sandbox);
-    const script = new vm.Script(code, { filename: 'ws-exec.js', timeout: 10000 });
-    const result = script.runInContext(ctx, { timeout: 10000 });
-    if (result !== undefined && logs.length === 0) {
-      logs.push(typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result));
-    }
-    ws.send(JSON.stringify({ type: 'exec_result', output: logs.join('\n') || '(no output)' }));
-  } catch (err) {
-    ws.send(JSON.stringify({ type: 'exec_result', error: err.message }));
-  }
+function handleWsExec(msg,function handleWsExec(_msg, ws) {
+  // Remote JavaScript evaluation is intentionally unavailable. vm.Script is
+  // not a security boundary and must never receive WebSocket-controlled code.
+  ws.send(JSON.stringify({
+    type: 'exec_result',
+    error: 'WebSocket JavaScript execution is disabled',
+    code: 'EXECUTION_DISABLED',
+  }));
 }
-
-wssAlerts.on('connection', (ws) => {
+, (ws) => {
   clients.add(ws);
   console.log(`[ws/alerts] client connected (${clients.size} total)`);
   ws.send(JSON.stringify({ type: 'welcome', channel: 'alerts', clients: clients.size }));
