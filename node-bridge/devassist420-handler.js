@@ -32,6 +32,15 @@ const AGREEMENT = Object.freeze({
   provider_policy: 'server-authoritative-v1.1.0'
 });
 
+function isSha3_512Hex(value) {
+  if (typeof value !== 'string' || value.length !== 128) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (!((code >= 48 && code <= 57) || (code >= 97 && code <= 102))) return false;
+  }
+  return true;
+}
+
 function json(res, status, value) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -192,8 +201,8 @@ async function executeLocalTool(body, proof) {
     const stdoutDigest = crypto.createHash('sha3-512').update(stdout).digest('hex');
     const stderrDigest = crypto.createHash('sha3-512').update(stderr).digest('hex');
     if (result.status === 'success' &&
-        (!/^[a-f0-9]{128}$/.test(result.stdout_sha3_512 || '') ||
-         !/^[a-f0-9]{128}$/.test(result.stderr_sha3_512 || '') ||
+        (!isSha3_512Hex(result.stdout_sha3_512) ||
+         !isSha3_512Hex(result.stderr_sha3_512) ||
          result.stdout_byte_length !== stdout.length ||
          result.stderr_byte_length !== stderr.length)) {
       throw new Error('DISPATCHER_OUTPUT_PROVENANCE_MISSING');
