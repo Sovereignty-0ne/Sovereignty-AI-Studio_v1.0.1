@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sovereignty AI Studio — canonical three-service local runtime.
-set -Eeuo pipefail
+set -Eeuo
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 PYTHON_BIN="${PYTHON_BIN:-$ROOT_DIR/.venv/bin/python}"
