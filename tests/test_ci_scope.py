@@ -16,9 +16,9 @@ def test_dependency_changes_require_full_ci():
 
 
 def test_source_changes_require_full_ci():
-    result = MODULE.scope({"backend/coordination/devassist_router.py"})
+    result = MODULE.scope({"backend/coordination/devassist420_router.py"})
     assert result["full"] is True
-    assert result["python"] == ["backend/coordination/devassist_router.py"]
+    assert result["python"] == ["backend/coordination/devassist420_router.py"]
 
 
 def test_vendor_changes_are_excluded():
