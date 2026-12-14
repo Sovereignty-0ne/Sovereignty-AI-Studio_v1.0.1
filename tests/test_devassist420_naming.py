@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 _ROOT = "Dev" + "Assist"
-_FORBIDDEN = re.compile(rf"(?i)(?<![a-z0-9]){re.escape(_ROOT)}(?!420)")
+_FORBIDDEN = re.compile(rf"(?i){re.escape(_ROOT)}(?!420)")
 
 
 def test_all_tracked_names_and_text_use_devassist420():
