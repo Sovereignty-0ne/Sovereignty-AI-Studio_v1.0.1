@@ -16,73 +16,56 @@ concurrency:
 
 jobs:
   test:
-    name: Python CI
+    name: Python CI (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13"]
     steps:
-      - name: Checkout commit
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Checkout exact commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install declared runtime and test dependencies
         shell: bash
         run: |
           set -Eeuo pipefail
-          git init .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
-          git -c http.extraHeader="Authorization: basic ${auth}" fetch --depth=1 origin "${GITHUB_SHA}"
-          git checkout --detach FETCH_HEAD
-          git rev-parse --short HEAD
+          python -m pip install --upgrade pip
+          python -m pip install --requirement requirements.txt
+          python -m pip check
+          python -c "import blake3; print('BLAKE3 runtime:', blake3.__version__)"
 
-      - name: Run real BLAKE3 and ML-DSA-87 regression gates
+      - name: Run complete Python test suite
         shell: bash
         run: |
           set -Eeuo pipefail
-          python3 -m pip install pytest blake3
-          python3 -m pytest -q tests/test_devassist420_naming.py tests/test_crypto_realness.py
+          python -m pytest -q
 
-      - name: Run assistant model watcher SCAR integration tests
+      - name: Run production continuity validation
         shell: bash
         run: |
           set -Eeuo pipefail
-          python3 -m pip install pytest blake3==1.0.11
-          python3 -m pytest -q tests/test_ai_model_watcher_scar_record.py tests/test_scar_ledger.py
+          python scripts/validate_production_continuity.py
 
-      - name: Run offline dispatcher Python unit tests
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 -m pip install pytest pytest-asyncio httpx 'jsonschema>=4.25.1,<5'
-          python3 -m pytest -q tests/unit/test_offline_tool_dispatcher.py
-
-      - name: Run local inference fail-closed tests
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 -m pytest -q tests/test_bridge_server.py tests/test_sovereign_api_provider.py tests/test_local_inference_health.py
-
-      - name: Run production continuity schema and checkpoint tests
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 scripts/validate_production_continuity.py
-          python3 -m pytest -q tests/test_production_continuity.py
-
-      - name: Run durable SCAR persistence and verification tests
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 -m pytest -q tests/test_scar_ledger.py tests/test_scar_durable.py
-
-      - name: Run focused HeavyJudge and dual-gate tests
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          python3 -m pytest -q backend/coordination/test_dual_gate_path.py tests/test_heavy_judge_gate.py tests/test_judge_composition.py tests/test_smart_provider_router.py tests/test_ai_router_dual_gate.py
-
-      - name: Run owner-gated Node dispatcher integration tests
+      - name: Install Node dependencies from lockfile
         shell: bash
         run: |
           set -Eeuo pipefail
           node --version
-          npm ci --ignore-scripts
+          npm ci
+
+      - name: Run Node dispatcher integration test
+        shell: bash
+        run: |
+          set -Eeuo pipefail
           node tests/test_offline_tool_dispatcher_integration.js
