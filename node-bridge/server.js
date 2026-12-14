@@ -562,7 +562,7 @@ server.on('upgrade', (request, socket, head) => {
   });
 });
 
-function handleWsExec(msg,function handleWsExec(_msg, ws) {
+function handleWsExec(_msg, ws) {
   // Remote JavaScript evaluation is intentionally unavailable. vm.Script is
   // not a security boundary and must never receive WebSocket-controlled code.
   ws.send(JSON.stringify({
@@ -571,7 +571,8 @@ function handleWsExec(msg,function handleWsExec(_msg, ws) {
     code: 'EXECUTION_DISABLED',
   }));
 }
-, (ws) => {
+
+wssAlerts.on('connection', (ws) => {
   clients.add(ws);
   console.log(`[ws/alerts] client connected (${clients.size} total)`);
   ws.send(JSON.stringify({ type: 'welcome', channel: 'alerts', clients: clients.size }));
