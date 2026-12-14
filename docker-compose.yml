@@ -69,6 +69,8 @@ services:
     ports: ["127.0.0.1:9899:9899"]
     environment:
       NODE_BRIDGE_PORT: "9899"
+      NODE_BRIDGE_HOST: 0.0.0.0
+      NODE_BRIDGE_ALLOW_NON_LOOPBACK: "1"
       BACKEND_URL: http://backend:8002
       WEATHER_URL: http://backend:8002
       GATEWAY_URL: http://gateway:9001
@@ -83,6 +85,27 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: infra/dashboard.Dockerfile
+    restart: unless-stopped
+    ports: ["127.0.0.1:9898:9898"]
+    environment:
+      PORT: "9898"
+      DASHBOARD_HOST: 0.0.0.0
+      DASHBOARD_ALLOW_NON_LOOPBACK: "1"
+      DASHBOARD_UPSTREAM_HOST: node-bridge
+      PORT_UNIFIED: "9899"
+    depends_on:
+      node-bridge: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:9898/health', r => process.exit(r.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
 
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.5
