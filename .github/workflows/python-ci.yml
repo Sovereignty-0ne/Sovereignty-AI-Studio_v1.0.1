@@ -2,7 +2,7 @@ name: Python CI
 
 on:
   push:
-    branches: [ Collaboration, main, Claude, GPT/Codex, ara-hardened, copilot/main, duckAI, devassist420 ]
+    branches: [ Collaboration, main, Claude, GPT/Codex, ara-hardened, copilot/main, duckAI, devassist420, fix/devassist420-naming-invariant-20261213 ]
   pull_request:
     branches: [ Collaboration, main, Claude, GPT/Codex, ara-hardened, copilot/main, duckAI, devassist420 ]
   workflow_dispatch:
