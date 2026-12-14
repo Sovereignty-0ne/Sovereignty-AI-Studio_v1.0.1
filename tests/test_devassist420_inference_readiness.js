@@ -7,7 +7,7 @@ const path = require('node:path');
 const { WebSocketServer } = require('ws');
 
 async function main() {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devassist-inference-status-'));
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devassist420-inference-status-'));
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await new Promise((resolve, reject) => {
     wss.once('listening', resolve);

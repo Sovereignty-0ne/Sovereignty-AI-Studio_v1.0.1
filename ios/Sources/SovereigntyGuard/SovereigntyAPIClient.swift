@@ -31,7 +31,7 @@ public final class SovereigntyAPIClient: @unchecked Sendable {
     // MARK: - DevAssist420 device bridge
 
     /// Returns the same role/agreement state exposed by the local DevAssist420 bridge.
-    public func devAssistAgreement() async throws -> [String: Any] {
+    public func devAssist420Agreement() async throws -> [String: Any] {
         let data = try await get(path: "/api/devassist420/agreement")
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw APIError.invalidResponse

@@ -13,14 +13,14 @@ from backend.coordination.execution_contracts import (
 
 def test_route_decision_rejects_invalid_mode() -> None:
     with pytest.raises(ValueError, match="unsupported mode"):
-        RouteDecision("task-1", "ALLOW", "devassist", "cloud", "ok", "sha256:policy")
+        RouteDecision("task-1", "ALLOW", "devassist420", "cloud", "ok", "sha256:policy")
 
 
 def test_offline_receipt_cannot_report_network_access() -> None:
     with pytest.raises(ValueError, match="offline execution"):
         ExecutionReceipt(
             "task-1",
-            "devassist",
+            "devassist420",
             "offline",
             "COMPLETED",
             "sha256:decision",
@@ -31,7 +31,7 @@ def test_offline_receipt_cannot_report_network_access() -> None:
 def test_receipt_hash_is_deterministic_for_fixed_timestamp() -> None:
     first = ExecutionReceipt(
         "task-1",
-        "devassist",
+        "devassist420",
         "offline",
         "COMPLETED",
         "sha256:decision",
@@ -39,7 +39,7 @@ def test_receipt_hash_is_deterministic_for_fixed_timestamp() -> None:
     )
     second = ExecutionReceipt(
         "task-1",
-        "devassist",
+        "devassist420",
         "offline",
         "COMPLETED",
         "sha256:decision",
@@ -52,7 +52,7 @@ def test_scar_event_contains_only_binding_metadata() -> None:
     event = make_scar_event(
         task_id="task-1",
         event="EXECUTION_RECEIPT",
-        route="devassist",
+        route="devassist420",
         mode="offline",
         decision="ALLOW",
         policy_hash="sha256:policy",

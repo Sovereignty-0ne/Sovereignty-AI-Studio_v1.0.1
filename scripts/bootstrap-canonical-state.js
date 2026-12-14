@@ -33,7 +33,7 @@ function main() {
   if (!args.owner || !/^[A-Za-z0-9._@-]{1,128}$/.test(args.owner)) fail('VALID_OWNER_ID_REQUIRED');
 
   const statePath = path.resolve(args.state || process.env.SOVEREIGN_STATE_PATH || 'state/canonical.json');
-  const scarPath = path.resolve(args.scar || process.env.SCAR_PATH || 'AUDIT/devassist-device.jsonl');
+  const scarPath = path.resolve(args.scar || process.env.SCAR_PATH || 'AUDIT/devassist420-device.jsonl');
   if (fs.existsSync(statePath)) fail('CANONICAL_STATE_ALREADY_EXISTS_REFUSING_OVERWRITE');
 
   const state = buildCanonicalState({
