@@ -52,6 +52,11 @@ const { WebSocket: WsClient, WebSocketServer } = require('ws');
 // Config from environment (sensible defaults for local / iSH)
 // ---------------------------------------------------------------------------
 const PORT = parseInt(process.env.NODE_BRIDGE_PORT || '9899', 10);
+const BIND_HOST = process.env.NODE_BRIDGE_HOST || '127.0.0.1';
+const ALLOW_CONTAINER_BIND = process.env.NODE_BRIDGE_ALLOW_NON_LOOPBACK === '1';
+if (!['127.0.0.1', '::1', 'localhost'].includes(BIND_HOST) && !(BIND_HOST === '0.0.0.0' && ALLOW_CONTAINER_BIND)) {
+  throw new Error('NODE_BRIDGE_BIND_MUST_BE_LOOPBACK_OR_EXPLICIT_CONTAINER_BIND');
+}
 const BACKEND_URL = process.env.BACKEND_URL || 'http://127.0.0.1:8002';
 const WEATHER_URL = process.env.WEATHER_URL || 'http://127.0.0.1:8001';
 const GATEWAY_URL = process.env.GATEWAY_URL || 'http://127.0.0.1:9001';
@@ -669,8 +674,8 @@ server.on('error', (err) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, '127.0.0.1', () => {
-    console.log(`[node-bridge] listening on 127.0.0.1:${PORT} (TLS=${Boolean(useTLS)}) mode=${NETWORK_MODE}`);
+  server.listen(PORT, BIND_HOST, () => {
+    console.log(`[node-bridge] listening on ${BIND_HOST}:${PORT} (TLS=${Boolean(useTLS)}) mode=${NETWORK_MODE}`);
   });
 }
 
