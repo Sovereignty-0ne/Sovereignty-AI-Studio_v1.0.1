@@ -3,6 +3,15 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn encode_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(&mut output, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    output
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AccessDecision { Allow, Deny }
 
@@ -57,7 +66,7 @@ fn canonical_event_bytes(e: &AuditEvent) -> Vec<u8> {
     )).expect("audit event serialization must be infallible")
 }
 fn event_hash(e: &AuditEvent) -> String {
-    let mut h = Sha256::new(); h.update(canonical_event_bytes(e)); format!("{:x}", h.finalize())
+    let mut h = Sha256::new(); h.update(canonical_event_bytes(e)); encode_hex(&h.finalize())
 }
 
 #[derive(Default)]
@@ -151,51 +160,53 @@ mod tests {
     #[test] fn verified_import_is_tamper_boundary() { let (_,g)=fixture(); let mut l=AuditLedger::default(); l.append(make_audit_event(1,&g,AccessDecision::Allow,"granted",1)).unwrap(); assert!(AuditLedger::import_verified(l.events().to_vec()).is_ok()); }
 }
 
+
+
+
+
+
 pub mod tulip {
-    use super::{Deserialize, Serialize, Digest, Sha256};
-    use chrono::{
-        DateTime, FixedOffset, Local, SecondsFormat, Utc,
-    };
+    use super::encode_hex;
+    use chrono::{DateTime, FixedOffset, Local, SecondsFormat, Utc};
     use serde::{Deserialize, Serialize};
     use sha2::{Digest, Sha256};
     use thiserror::Error;
     use uuid::Uuid;
-    
-    #[derive(Debug, Error)]
-    pub enum TulipError {
-        #[error("invalid card: {0}")]
-        InvalidCard(&'static str),
-    
-        #[error("invalid receipt log")]
-        InvalidReceiptLog,
-    
-        #[error("this gate has already received a choice")]
-        AlreadyChosen,
-    
-        #[error("a different choice was already recorded for this Tulip ID")]
-        ConflictingChoice,
-    
-        #[error("invalid device ID")]
-        InvalidDeviceId,
-    }
-    
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-    pub enum Lane {
-        Playground,
-        Smoke,
-        #[serde(rename = "Real-Prod-Live")]
-        RealProdLive,
-        Production,
-    }
-    
-    impl Lane {
-        pub fn as_str(self) -> &'static str {
-            match self {
-                Lane::Playground => "Playground",
-                Lane::Smoke => "Smoke",
-                Lane::RealProdLive => "Real-Prod-Live",
-                Lane::Production => "Production",
-            }
+
+#[derive(Debug, Error)]
+pub enum TulipError {
+    #[error("invalid card: {0}")]
+    InvalidCard(&'static str),
+
+    #[error("invalid receipt log")]
+    InvalidReceiptLog,
+
+    #[error("this gate has already received a choice")]
+    AlreadyChosen,
+
+    #[error("a different choice was already recorded for this Tulip ID")]
+    ConflictingChoice,
+
+    #[error("invalid device ID")]
+    InvalidDeviceId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lane {
+    Playground,
+    Smoke,
+    #[serde(rename = "Real-Prod-Live")]
+    RealProdLive,
+    Production,
+}
+
+impl Lane {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Lane::Playground => "Playground",
+            Lane::Smoke => "Smoke",
+            Lane::RealProdLive => "Real-Prod-Live",
+            Lane::Production => "Production",
         }
     
         pub fn next(self) -> Option<Self> {
@@ -220,6 +231,93 @@ pub mod tulip {
             let utc = local.with_timezone(&Utc);
             Self { utc, local }
         }
+        if self.steps.is_empty() {
+            return Err(TulipError::InvalidCard("trace has no steps"));
+        }
+        if self.steps.iter().any(|s| {
+            s.statement.trim().is_empty() || s.evidence_ref.trim().is_empty()
+        }) {
+            return Err(TulipError::InvalidCard(
+                "each trace step needs a statement and evidence reference",
+            ));
+        }
+        if self.decision_point.trim().is_empty() {
+            return Err(TulipError::InvalidCard("decision point is empty"));
+        }
+        if self.generated_at > presented_at {
+            return Err(TulipError::InvalidCard(
+                "trace must be generated before card presentation",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SmokeTest {
+    pub test_id: String,
+    pub description: String,
+    pub lane: Lane,
+    pub expected_result: String,
+
+    /// Must be false for tests eligible to run after this card's Accept.
+    pub external_side_effect: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GateCard {
+    pub tulip_id: Uuid,
+    pub gate_name: String,
+    pub stage: Lane,
+    pub timestamp: TimestampPair,
+    pub presented_at: DateTime<Utc>,
+
+    pub proposed_action: String,
+    pub target: Option<String>,
+
+    pub trace: DecisionTrace,
+
+    pub risks: Vec<String>,
+    pub rewards: Vec<String>,
+    pub pros: Vec<String>,
+    pub cons: Vec<String>,
+
+    pub smoke_tests: Vec<SmokeTest>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GateCardSpec {
+    pub gate_name: String,
+    pub stage: Lane,
+    pub proposed_action: String,
+    pub target: Option<String>,
+    pub trace: DecisionTrace,
+    pub risks: Vec<String>,
+    pub rewards: Vec<String>,
+    pub pros: Vec<String>,
+    pub cons: Vec<String>,
+    pub smoke_tests: Vec<SmokeTest>,
+}
+
+impl GateCard {
+    pub fn new(spec: GateCardSpec) -> Result<Self, TulipError> {
+        let card = Self {
+            tulip_id: Uuid::new_v4(),
+            gate_name: spec.gate_name,
+            stage: spec.stage,
+            timestamp: TimestampPair::now(),
+            presented_at: Utc::now(),
+            proposed_action: spec.proposed_action,
+            target: spec.target,
+            trace: spec.trace,
+            risks: spec.risks,
+            rewards: spec.rewards,
+            pros: spec.pros,
+            cons: spec.cons,
+            smoke_tests: spec.smoke_tests,
+        };
+        card.validate()?;
+        Ok(card)
     }
     
     #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -373,6 +471,8 @@ pub mod tulip {
     
             Ok(())
         }
+
+        encode_hex(&hasher.finalize())
     }
     
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -786,4 +886,64 @@ pub mod tulip {
     
 }
 
-pub use tulip::*;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_explicit_language_falls_back_to_text() {
+        assert_eq!(
+            classify_fence(Some("unknown-runner"), Some("example.rs")),
+            DisplayLanguage::PlainText
+        );
+    }
+
+    #[test]
+    fn absent_language_can_use_unambiguous_extension() {
+        assert_eq!(
+            classify_fence(None, Some("src/main.rs")),
+            DisplayLanguage::Rust
+        );
+    }
+
+    #[test]
+    fn fenced_content_is_extracted_not_executed() {
+        let blocks = extract_fenced_blocks("Example:\n```rust\nfn main() {}\n```\n");
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].info_string, "rust");
+        assert_eq!(blocks[0].body, "fn main() {}");
+        assert!(blocks[0].closed);
+    }
+
+    #[test]
+    fn unclosed_fence_runs_to_end_of_input() {
+        let blocks = extract_fenced_blocks("```text\nstill fenced");
+        assert_eq!(blocks.len(), 1);
+        assert!(!blocks[0].closed);
+        assert_eq!(blocks[0].body, "still fenced");
+    }
+
+    #[test]
+    fn receipt_hash_chain_verifies() {
+        let mut log = ReceiptLog::default();
+
+        let receipt = Receipt {
+            tulip_id: Uuid::new_v4(),
+            choice: Choice::Accept,
+            ts: Utc::now(),
+            device_id: "opaque-local-id".into(),
+            gate: "Smoke:Smoke".into(),
+            sequence: 0,
+            previous_hash: "GENESIS".into(),
+            receipt_hash: String::new(),
+        };
+
+        let mut receipt = receipt;
+        receipt.receipt_hash = receipt.calculate_hash();
+        log.receipts.push(receipt);
+
+        assert!(log.verify().is_ok());
+    }
+}
+
+}
