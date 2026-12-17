@@ -50,6 +50,7 @@ services:
       SOVEREIGN_ONNX_PATH: ${SOVEREIGN_ONNX_PATH:-/models/sovereign.onnx}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:9898}
       LOG_DIR: /app/logs
+      ULPA_LEDGER_PATH: /app/logs/ulpa-invocations.jsonl
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       XAI_API_KEY: ${XAI_API_KEY:-}
@@ -132,6 +133,7 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - XAI_API_KEY=${XAI_API_KEY:-}
+      - ULPA_LEDGER_PATH=/app/logs/ulpa-invocations.jsonl
       - PLUGIN_SDK_DIR=/app/plugin_sdk
     depends_on:
       redis: {condition: service_healthy}
@@ -141,6 +143,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    volumes: [./logs:/app/logs]
+    depends_on: [judge_agent, redis]
 
   nginx:
     image: nginx:alpine

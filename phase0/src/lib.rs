@@ -2,6 +2,15 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn encode_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(&mut output, "{byte:02x}").expect("writing to String cannot fail");
+    }
+    output
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AccessDecision { Allow, Deny }
 
@@ -62,6 +71,7 @@ fn event_hash(e: &AuditEvent) -> String {
     hasher.finalize_xof().fill(&mut output);
     let encoded = output.iter().map(|byte| format!("{:02x}", byte)).collect::<Vec<_>>().join("");
     format!("blake3-512:{encoded}")
+    let mut h = Sha256::new(); h.update(canonical_event_bytes(e)); encode_hex(&h.finalize())
 }
 
 #[derive(Default)]
@@ -158,11 +168,15 @@ mod authorization_tests {
 
 
 
-use chrono::{
-    DateTime, FixedOffset, Local, SecondsFormat, Utc,
-};
-use thiserror::Error;
-use uuid::Uuid;
+
+
+pub mod tulip {
+    use super::encode_hex;
+    use chrono::{DateTime, FixedOffset, Local, SecondsFormat, Utc};
+    use serde::{Deserialize, Serialize};
+    use sha2::{Digest, Sha256};
+    use thiserror::Error;
+    use uuid::Uuid;
 
 #[derive(Debug, Error)]
 pub enum TulipError {
@@ -311,6 +325,20 @@ pub struct GateCard {
     pub smoke_tests: Vec<SmokeTest>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GateCardSpec {
+    pub gate_name: String,
+    pub stage: Lane,
+    pub proposed_action: String,
+    pub target: Option<String>,
+    pub trace: DecisionTrace,
+    pub risks: Vec<String>,
+    pub rewards: Vec<String>,
+    pub pros: Vec<String>,
+    pub cons: Vec<String>,
+    pub smoke_tests: Vec<SmokeTest>,
+}
+
 impl GateCard {
     // Preserve the established public constructor shape used by existing clients.
     #[allow(clippy::too_many_arguments)]
@@ -326,20 +354,21 @@ impl GateCard {
         cons: Vec<String>,
         smoke_tests: Vec<SmokeTest>,
     ) -> Result<Self, TulipError> {
+    pub fn new(spec: GateCardSpec) -> Result<Self, TulipError> {
         let card = Self {
             tulip_id: Uuid::new_v4(),
-            gate_name: gate_name.into(),
-            stage,
+            gate_name: spec.gate_name,
+            stage: spec.stage,
             timestamp: TimestampPair::now(),
             presented_at: Utc::now(),
-            proposed_action: proposed_action.into(),
-            target,
-            trace,
-            risks,
-            rewards,
-            pros,
-            cons,
-            smoke_tests,
+            proposed_action: spec.proposed_action,
+            target: spec.target,
+            trace: spec.trace,
+            risks: spec.risks,
+            rewards: spec.rewards,
+            pros: spec.pros,
+            cons: spec.cons,
+            smoke_tests: spec.smoke_tests,
         };
         card.validate()?;
         Ok(card)
@@ -437,6 +466,7 @@ impl Receipt {
         hasher.finalize_xof().fill(&mut output);
         let encoded = output.iter().map(|byte| format!("{:02x}", byte)).collect::<Vec<_>>().join("");
         format!("blake3-512:{encoded}")
+        encode_hex(&hasher.finalize())
     }
 }
 
@@ -790,4 +820,6 @@ mod tulip_tests {
 
         assert!(log.verify().is_ok());
     }
+}
+
 }

@@ -100,6 +100,21 @@ async def health_handler(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok", "service": "sovereignty-gateway"})
 
 
+async def ready_handler(request: web.Request) -> web.Response:
+    """Readiness requires real provider configuration and owner-bound governance."""
+    router: AIRouterAgent = request.app["ai_router"]
+    ready = router.ready
+    return web.json_response(
+        {
+            "status": "ready" if ready else "not_ready",
+            "service": "sovereignty-gateway",
+            "providers": router._router.available_providers,
+            "governance_ready": bool(getattr(router._router, "governance_ready", False)),
+        },
+        status=200 if ready else 503,
+    )
+
+
 async def chat_handler(request: web.Request) -> web.Response:
     """Route an AI chat request through the AI Router Agent."""
     router: AIRouterAgent = request.app["ai_router"]
@@ -220,6 +235,7 @@ def _create_app(judge: JudgeAgent) -> web.Application:
 
     # Routes
     app.router.add_get("/health", health_handler)
+    app.router.add_get("/ready", ready_handler)
     app.router.add_post("/api/chat", chat_handler)
     app.router.add_post("/api/voice", voice_handler)
     app.router.add_post("/api/plugins/{plugin_id}/run", plugin_run_handler)
@@ -231,8 +247,35 @@ def _create_app(judge: JudgeAgent) -> web.Application:
     return app
 
 
-# Startup is deliberately side-effect free: no demo task, provider prompt,
-# plugin execution, or voice wizard is run without an explicit owner request.
+# ---------------------------------------------------------------------------
+# Example task pipeline
+# ---------------------------------------------------------------------------
+
+async def _example_pipeline(
+    judge: JudgeAgent,
+    ai_router: AIRouterAgent,
+    plugin_agent: PluginAgent,
+    voice_assist: VoiceAssistAgent,
+) -> None:
+    """Demonstrate all agents cooperating through the Judge."""
+    logger.info("=== Running example pipeline ===")
+
+    # 1. Voice wizard — walk through all wizard steps
+    from agents.voice_assist_agent.voice_manager import _WIZARD_STEPS
+    for _ in range(len(_WIZARD_STEPS)):
+        resp = await voice_assist.handle_command({"command": "wizard_step", "payload": {}})
+        logger.info("Voice wizard: %s", resp["text"])
+
+    # 2. Plugin discovery
+    discovered = plugin_agent.discover()
+    logger.info("Discovered plugins: %s", discovered)
+
+    # 3. Provider calls are never triggered by startup examples. Every live
+    # inference request must arrive with a task-bound Gate proof.
+    logger.info("Provider dispatch waits for an owner-authorized request.")
+
+    logger.info("=== Pipeline complete ===")
+
 
 # ---------------------------------------------------------------------------
 # Main entry point

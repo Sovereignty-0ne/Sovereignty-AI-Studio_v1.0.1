@@ -61,6 +61,7 @@ const SESSION_SIGNING_KEY = process.env.SOVEREIGN_SESSION_SIGNING_KEY || '';
 const SCAR_LOG_PATH = path.resolve(process.env.SCAR_LOG_PATH ||
   path.join(process.env.LOG_DIR || path.join(__dirname, 'logs'), 'node-bridge.scar.jsonl'));
 const scarLedger = createScarLogger(SCAR_LOG_PATH);
+const EXEC_CODE_TOKEN = process.env.EXEC_CODE_TOKEN || '';
 const SG_BRIDGE_URL = (process.env.SG_BRIDGE_URL || '').trim();
 const SG_BRIDGE_HTTP_URL = (process.env.SG_BRIDGE_HTTP_URL || (SG_BRIDGE_URL ? SG_BRIDGE_URL.replace(/^ws(s?):\/\//, 'http$1://') : '')).trim();
 const PYTHON_WS_URL = (process.env.SOVEREIGN_PYTHON_WS_URL || SG_BRIDGE_URL || SG_BRIDGE_HTTP_URL.replace(/^http(s?):\/\//, 'ws$1://') || 'ws://127.0.0.1:9897').trim();
@@ -679,6 +680,11 @@ function handleWsExec(_msg, ws) {
   ws.send(JSON.stringify({
     type: 'exec_result',
     error: 'GOVERNED_EXECUTION_ADAPTER_REQUIRED',
+  // Node's vm module is not a security boundary. Never execute client-supplied
+  // JavaScript in the bridge process, even when legacy environment flags are set.
+  ws.send(JSON.stringify({
+    type: 'exec_result',
+    error: 'UNTRUSTED_CODE_EXECUTION_DISABLED_BY_POLICY',
   }));
 }
 
