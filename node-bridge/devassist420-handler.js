@@ -417,7 +417,7 @@ async function status() {
 
 function route(req, res) {
   const url = new URL(req.url, 'http://127.0.0.1');
-  if (req.method === 'GET' && (url.pathname === '/api/devassist420/status' || url.pathname === '/api/devassist420/status')) {
+  if (req.method === 'GET' && url.pathname === '/api/devassist420/status') {
     status().then(value => json(res, 200, value)).catch(error => json(res, 503, { status: 'error', service: 'DevAssist420', reason: error.message, agreement: AGREEMENT }));
     return true;
   }
@@ -427,8 +427,8 @@ function route(req, res) {
   }
   if (req.method === 'GET' && url.pathname === '/api/devassist420/agreement') return json(res, 200, AGREEMENT);
   const allowedPaths = [
-    '/api/devassist420/authorize','/api/devassist420/authorize',
-    '/api/devassist420/execute','/api/devassist420/execute',
+    '/api/devassist420/authorize',
+    '/api/devassist420/execute',
     '/api/devassist420/tools/execute',
     '/api/devassist420/message','/api/devassist420/provider-policy'
   ];
