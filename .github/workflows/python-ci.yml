@@ -1,4 +1,4 @@
-name: Python CI
+name: Python Build and Run
 
 on:
   push:
@@ -12,7 +12,6 @@ on:
       - duckAI
       - devassist420
       - codex/authority-runtime-security-remediation
-      - codex/python-ci-legitimate
   pull_request:
     branches:
       - Collaboration
