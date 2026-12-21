@@ -1,4 +1,4 @@
-name: Build
+name: Python Build and Run
 
 on:
   push:
@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: python-build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -45,22 +45,15 @@ jobs:
         with:
           python-version: "3.14"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: package-lock.json
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential cmake ninja-build
 
-      - name: Install Python build dependencies
+      - name: Install project dependencies
         run: |
           python -m pip install --upgrade pip build
           python -m pip install -r requirements-pqc.txt
 
       - name: Build Python package
         run: python -m build
-
-      - name: Install Node dependencies
-        run: npm ci --no-fund
-
-      - name: Build Node project
-        run: npm run build
