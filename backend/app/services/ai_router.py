@@ -7,10 +7,12 @@ composed judge returns PASS and the dual-gate release evidence append succeeds.
 """
 from __future__ import annotations
 
-import hashlib
+from blake3 import blake3
 import json
 import logging
 import os
+import time
+import uuid
 from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -20,12 +22,24 @@ import httpx
 from app.services.providers.openai_provider import OpenAIProvider
 from app.services.providers.anthropic_provider import AnthropicProvider
 from app.services.providers.xai_provider import XAIProvider
+from app.services.loss_prevention import (
+    LossPreventionLedger,
+    loss_prevention_ledger,
+    question_reference,
+)
 from backend.coordination.dual_gate_path import (
     DualGateDenied,
     authorize_before_route,
     verify_before_release,
 )
 from sovereign_core.judge_composition import ComposedHeavyJudge
+from backend.policy.provider_lane_policy import (
+    ProviderLaneDenied,
+    ProviderLaneRegistry,
+    authorize_provider_dispatch,
+)
+from watchers.ai_model_watcher import AIModelWatcher
+from watchers.event_bus import EventBus
 
 logger = logging.getLogger(__name__)
 PROVIDER_ORDER = ["xai", "anthropic", "openai"]
@@ -45,8 +59,12 @@ class AIRouter:
         self,
         *,
         providers: Mapping[str, Any] | None = None,
+        lane_registry: ProviderLaneRegistry | None = None,
+        loss_prevention: LossPreventionLedger | None = None,
     ) -> None:
         self._providers: dict[str, Any] = dict(providers or {})
+        self._lane_registry = lane_registry
+        self._loss_prevention = loss_prevention
         self.judge: ComposedHeavyJudge | None = None
         self._verification_key: bytes | None = None
         self._owner_id: str | None = None
@@ -54,6 +72,9 @@ class AIRouter:
         self._evidence_sink = None
         self._council_adapter = None
         self._judge_provider_id: str | None = None
+        self._model_event_bus = EventBus()
+        self.model_watcher = AIModelWatcher(self._model_event_bus)
+        self._model_watcher_started = False
         if providers is None:
             self._init_providers()
 
@@ -116,6 +137,19 @@ class AIRouter:
     def available_providers(self) -> list[str]:
         return list(self._providers.keys())
 
+    @property
+    def governance_ready(self) -> bool:
+        """True only when owner, Gate, Council, Judge, and SCAR are all bound."""
+        return bool(
+            self.judge is not None
+            and self._verification_key
+            and self._owner_id
+            and self._required_scope
+            and callable(self._evidence_sink)
+            and callable(self._council_adapter)
+            and isinstance(self._lane_registry, ProviderLaneRegistry)
+        )
+
     def _append_evidence(self, event: dict[str, Any]) -> None:
         """Normalize dual-gate 5W1H events for the existing SCARLedgerSink contract."""
         if not callable(self._evidence_sink):
@@ -134,7 +168,7 @@ class AIRouter:
             **payload,
             "event": str(payload.get("what", "ASYNC_ROUTER_EVENT")),
             "timestamp": timestamp,
-            "event_hash": "sha256:" + hashlib.sha256(canonical).hexdigest(),
+            "event_hash": "blake3-512:" + blake3(canonical).hexdigest(length=64),
         }
         try:
             return self._evidence_sink(normalized)
@@ -171,14 +205,28 @@ class AIRouter:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt must be a non-empty string")
 
-        # Gate 1 is deliberately before provider selection, health probing, or execution.
+        # Gate 1 checks request-wide capabilities only. Exact provider scope is
+        # checked immediately before each destination dispatch below; requiring
+        # every possible provider here would reject valid single-provider proofs
+        # before the first authorized provider can run.
+        route_scope = tuple(
+            item for item in self._required_scope
+            if item.casefold() == "provider:remote"
+            or not item.casefold().startswith("provider:")
+        )
+        if not route_scope:
+            raise DualGateDenied("pre-route Gate authorization failed: no request-wide scope")
         claims = authorize_before_route(
             authorization_proof,
             verification_key=self._verification_key,
             task_id=task_id,
             owner_id=self._owner_id,
-            required_scope=self._required_scope,
+            required_scope=route_scope,
         )
+        if not self._model_watcher_started:
+            await self.model_watcher.start()
+            self._model_watcher_started = True
+
         self._append_evidence({
             "who": "DevAssist420",
             "what": "GATE_AUTHORIZATION_ACCEPTED",
@@ -200,7 +248,42 @@ class AIRouter:
             provider = self._providers.get(provider_name)
             if provider is None:
                 continue
+            # No configured lane registry means no external provider dispatch.
+            if not isinstance(self._lane_registry, ProviderLaneRegistry):
+                raise RuntimeError("Provider lane registry is unavailable; dispatch denied")
+            lane = self._lane_registry.get(provider_name)
+            connector_identity = getattr(provider, "name", None)
+            if not isinstance(connector_identity, str) or connector_identity.casefold() != lane.provider_id.casefold():
+                raise ProviderLaneDenied("connector identity does not match its provider lane")
+            if "GENERATE" not in {item.upper() for item in lane.allowed_operations}:
+                raise ProviderLaneDenied("provider lane policy does not permit generation")
+            # Every destination, including a transport fallback, needs its own
+            # exact provider + operation scope in the verified Gate proof.
+            # A missing destination scope is terminal; it is never skipped.
+            try:
+                authorize_provider_dispatch(
+                    claims,
+                    provider_id=provider_name,
+                    operation="generate",
+                )
+            except ProviderLaneDenied as exc:
+                # Keep the denial at the Gate boundary while preserving the
+                # provider-specific cause. This also applies to each fallback.
+                raise DualGateDenied(
+                    "pre-route Gate authorization failed for provider destination"
+                ) from exc
 
+            invocation_ref = uuid.uuid4().hex
+            question_ref = question_reference(task_id, self._verification_key)
+            requested_model = model or "provider_default"
+            call_started = time.monotonic()
+            if self._loss_prevention is not None:
+                self._loss_prevention.record_attempt(
+                    invocation_ref=invocation_ref,
+                    question_ref=question_ref,
+                    provider=provider_name,
+                    model=requested_model,
+                )
             self._append_evidence({
                 "who": "DevAssist420",
                 "what": "PROVIDER_ATTEMPT",
@@ -215,6 +298,8 @@ class AIRouter:
                 "result": "ATTEMPT",
                 "task_id": task_id,
                 "provider": provider_name,
+                "invocation_ref": invocation_ref,
+                "question_ref": question_ref,
             })
             kwargs: dict[str, Any] = {
                 "prompt": prompt,
@@ -225,6 +310,7 @@ class AIRouter:
             if model:
                 kwargs["model"] = model
 
+            provider_started = time.perf_counter()
             try:
                 provider_result = await provider.chat(**kwargs)
             except Exception as exc:
@@ -233,9 +319,33 @@ class AIRouter:
                     if isinstance(exc, httpx.HTTPStatusError)
                     else None
                 )
+                call_latency_ms = round((time.monotonic() - call_started) * 1000, 2)
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_failure(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=requested_model,
+                        reason_code=(f"HTTP_{status_code}" if status_code is not None
+                                     else type(exc).__name__.upper()[:64]),
+                        latency_ms=call_latency_ms,
+                    )
                 retryable = isinstance(exc, httpx.TransportError) or (
                     status_code == 429 or (status_code is not None and 500 <= status_code <= 599)
                 )
+                if isinstance(model, str) and model.strip():
+                    try:
+                        await self._model_event_bus.publish("model_error", {
+                            "provider_id": provider_name,
+                            "model_id": model.strip(),
+                            "error_type": type(exc).__name__,
+                            "http_status": status_code,
+                        })
+                    except Exception as event_exc:
+                        logger.warning(
+                            "Model watcher error event delivery failed: %s",
+                            type(event_exc).__name__,
+                        )
                 self._append_evidence({
                     "who": "DevAssist420",
                     "what": "PROVIDER_TRANSPORT_FAILURE" if retryable else "PROVIDER_TERMINAL_FAILURE",
@@ -250,6 +360,8 @@ class AIRouter:
                     "result": "RETRY_NEXT_PROVIDER" if retryable else "STOP",
                     "task_id": task_id,
                     "provider": provider_name,
+                    "invocation_ref": invocation_ref,
+                    "question_ref": question_ref,
                     "error_type": type(exc).__name__,
                     "http_status": status_code,
                 })
@@ -265,13 +377,138 @@ class AIRouter:
                 errors.append({"provider": provider_name, "error": type(exc).__name__})
                 continue
 
+            # Record provider-reported usage before any Council/Judge decision.
+            # Missing usage remains null; it is never converted to zero.
+            response_model = (
+                provider_result.get("model")
+                if isinstance(provider_result, Mapping)
+                and isinstance(provider_result.get("model"), str)
+                and provider_result.get("model")
+                else requested_model
+            )
+            prompt_tokens = (
+                provider_result.get("prompt_tokens")
+                if isinstance(provider_result, Mapping) else None
+            )
+            completion_tokens = (
+                provider_result.get("completion_tokens")
+                if isinstance(provider_result, Mapping) else None
+            )
+            total_tokens = (
+                provider_result.get("total_tokens")
+                if isinstance(provider_result, Mapping) else None
+            )
+            call_latency_ms = round((time.monotonic() - call_started) * 1000, 2)
+            if self._loss_prevention is not None:
+                self._loss_prevention.record_response(
+                    invocation_ref=invocation_ref,
+                    question_ref=question_ref,
+                    provider=provider_name,
+                    model=response_model,
+                    input_tokens=prompt_tokens,
+                    output_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    latency_ms=call_latency_ms,
+                )
+                self._append_evidence({
+                    "who": "DevAssist420",
+                    "what": "ULPA_PROVIDER_USAGE_RECORDED",
+                    "when": None,
+                    "where": "backend.app.services.ai_router",
+                    "why": "Provider response usage captured at invocation granularity",
+                    "how": "provider-reported numeric usage only; prompts and completions excluded",
+                    "authorization": claims.proof_id,
+                    "memory_loaded": "UNKNOWN",
+                    "network_accessed": True,
+                    "files_changed": [],
+                    "result": "RECORDED",
+                    "task_id": task_id,
+                    "provider": provider_name,
+                    "model": response_model,
+                    "invocation_ref": invocation_ref,
+                    "question_ref": question_ref,
+                    "input_tokens": prompt_tokens,
+                    "output_tokens": completion_tokens,
+                    "total_tokens": total_tokens,
+                    "usage_status": (
+                        "PROVIDER_REPORTED"
+                        if type(prompt_tokens) is int and type(completion_tokens) is int
+                        else "PARTIAL"
+                        if type(prompt_tokens) is int or type(completion_tokens) is int
+                        else "UNKNOWN"
+                    ),
+                })
             # A malformed successful response is not a transport failure and cannot trigger fallback.
             if not isinstance(provider_result, Mapping) or not isinstance(provider_result.get("text"), str):
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_outcome(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=response_model,
+                        outcome="WITHHELD",
+                        input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                        output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                        total_tokens=total_tokens if type(total_tokens) is int else None,
+                        reason_code="MALFORMED_RESPONSE",
+                    )
                 raise RuntimeError(
                     f"Provider {provider_name} returned malformed output; output withheld"
                 )
             candidate = provider_result["text"]
+            actual_model_id = provider_result.get("model")
+            identity_confirmed = isinstance(actual_model_id, str) and bool(actual_model_id.strip())
+            actual_model_id = actual_model_id.strip() if identity_confirmed else "unreported"
+            latency_ms = (time.perf_counter() - provider_started) * 1000.0
+
+            model_event = {
+                "provider_id": provider_name,
+                "model_id": actual_model_id,
+                "agent": provider_name,
+                "model_version": provider_result.get("model_version"),
+                "model_fingerprint": provider_result.get("model_fingerprint"),
+                "latency_ms": latency_ms,
+                "task_id": task_id,
+            }
+            try:
+                await self._model_event_bus.publish("ai_chat", model_event)
+                await self._model_event_bus.publish("ai_response", model_event)
+            except Exception as exc:
+                logger.warning("Model watcher event delivery failed: %s", type(exc).__name__)
+
+            self._append_evidence({
+                "who": "Sovereignty AI Router",
+                "what": "PROVIDER_MODEL_OBSERVED" if actual_model_id != "unreported" else "PROVIDER_MODEL_UNREPORTED",
+                "when": datetime.now(timezone.utc).isoformat(),
+                "where": "backend.app.services.ai_router",
+                "why": "Record the exact model identity returned by the selected provider",
+                "how": "provider response metadata; no model identity inferred from agent label",
+                "authorization": claims.proof_id,
+                "memory_loaded": "UNKNOWN",
+                "network_accessed": True,
+                "files_changed": [],
+                "result": "OBSERVED" if identity_confirmed else "UNREPORTED",
+                "task_id": task_id,
+                "provider_id": provider_name,
+                "model_id": actual_model_id,
+                "identity_confirmed": identity_confirmed,
+                "model_version": provider_result.get("model_version"),
+                "model_fingerprint": provider_result.get("model_fingerprint"),
+                "latency_ms": latency_ms,
+            })
             if not candidate.strip():
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_outcome(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=response_model,
+                        outcome="WITHHELD",
+                        input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                        output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                        total_tokens=total_tokens if type(total_tokens) is int else None,
+                        reason_code="EMPTY_OUTPUT",
+                    )
                 raise RuntimeError(
                     f"Provider {provider_name} returned empty output; output withheld"
                 )
@@ -351,6 +588,39 @@ class AIRouter:
             action = str(verdict.get("action", "")).upper()
             final_output = review.get("final_output")
             if action != "PASS" or not isinstance(final_output, str) or final_output != council_candidate:
+                if self._loss_prevention is not None:
+                    self._loss_prevention.record_outcome(
+                        invocation_ref=invocation_ref,
+                        question_ref=question_ref,
+                        provider=provider_name,
+                        model=response_model,
+                        outcome="WITHHELD",
+                        input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                        output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                        total_tokens=total_tokens if type(total_tokens) is int else None,
+                        reason_code="JUDGE_NON_PASS",
+                    )
+                    self._append_evidence({
+                        "who": "DevAssist420",
+                        "what": "ULPA_OUTPUT_WITHHELD",
+                        "when": None,
+                        "where": "backend.app.services.ai_router",
+                        "why": "Generated output was not released by the Judge",
+                        "how": "discarded output tokens counted only when provider usage reported them",
+                        "authorization": claims.proof_id,
+                        "memory_loaded": memory_loaded if "memory_loaded" in locals() else "UNKNOWN",
+                        "network_accessed": True,
+                        "files_changed": [],
+                        "result": "WITHHELD",
+                        "task_id": task_id,
+                        "provider": provider_name,
+                        "model": response_model,
+                        "invocation_ref": invocation_ref,
+                        "question_ref": question_ref,
+                        "output_tokens": completion_tokens,
+                        "discarded_tokens": completion_tokens if type(completion_tokens) is int else None,
+                        "reason_code": "JUDGE_NON_PASS",
+                    })
                 self._append_evidence({
                     "who": "DevAssist420",
                     "what": "ESCROW_PENDING_REVIEW",
@@ -393,14 +663,50 @@ class AIRouter:
                 verification_key=self._verification_key,
                 expected_task_id=task_id,
                 expected_owner_id=self._owner_id,
-                required_scope=self._required_scope,
+                required_scope=route_scope,
                 evidence_sink=self._append_evidence,
                 memory_loaded=memory_loaded,
                 # This router's configured providers are remote APIs; the call used the network.
                 network_accessed=True,
             )
 
+            if self._loss_prevention is not None:
+                self._loss_prevention.record_outcome(
+                    invocation_ref=invocation_ref,
+                    question_ref=question_ref,
+                    provider=provider_name,
+                    model=response_model,
+                    outcome="RELEASE_AUTHORIZED",
+                    input_tokens=prompt_tokens if type(prompt_tokens) is int else None,
+                    output_tokens=completion_tokens if type(completion_tokens) is int else None,
+                    total_tokens=total_tokens if type(total_tokens) is int else None,
+                    reason_code="GATE_RELEASE_PASS",
+                )
+                self._append_evidence({
+                    "who": "DevAssist420",
+                    "what": "ULPA_OUTPUT_RELEASE_AUTHORIZED",
+                    "when": None,
+                    "where": "backend.app.services.ai_router",
+                    "why": "Exact candidate passed the composed Judge and dual release gate",
+                    "how": "numeric usage and opaque invocation references only",
+                    "authorization": claims.proof_id,
+                    "memory_loaded": memory_loaded,
+                    "network_accessed": True,
+                    "files_changed": [],
+                    "result": "RELEASE_AUTHORIZED",
+                    "task_id": task_id,
+                    "provider": provider_name,
+                    "model": response_model,
+                    "invocation_ref": invocation_ref,
+                    "question_ref": question_ref,
+                    "input_tokens": prompt_tokens,
+                    "output_tokens": completion_tokens,
+                    "total_tokens": total_tokens,
+                    "discarded_tokens": 0 if type(completion_tokens) is int else None,
+                })
             result = dict(provider_result)
+            result["provider_id"] = provider_name
+            result["model_id"] = actual_model_id
             result["text"] = receipt.output
             result["heavy_judge_verdict"] = dict(verdict)
             result["heavy_judge_outcome"] = "PASS"
@@ -444,9 +750,10 @@ class AIRouter:
                 for name in self._providers
             },
             "available": list(self._providers),
+            "governance_ready": self.governance_ready,
             "network_accessed": False,
         }
 
 
 # Deliberately unconfigured until canonical owner startup injects Gate and evidence state.
-ai_router = AIRouter()
+ai_router = AIRouter(loss_prevention=loss_prevention_ledger)

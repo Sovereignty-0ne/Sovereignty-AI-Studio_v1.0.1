@@ -11,8 +11,8 @@
     "transport": "frontend/runtime/transport.js",
     "hawking_channel": "frontend/runtime/hawking-channel.js",
     "hawking_integration": "frontend/runtime/sg-hawking-integration.js",
-    "devassist_handler": "node-bridge/devassist420-handler.js",
-    "devassist_preload": "node-bridge/devassist420-preload.js"
+    "devassist420_handler": "node-bridge/devassist420-handler.js",
+    "devassist420_preload": "node-bridge/devassist420-preload.js"
   },
   "ports": {
     "python_bridge": 9897,
@@ -21,10 +21,15 @@
     "keycloak_http": 8080,
     "keycloak_https": 8443,
     "redis_internal": 6379,
-    "postgres_internal": 5432
+    "postgres_internal": 5432,
+    "production_ingress_https": 9443,
+    "development_http": 9880,
+    "production_ingress_bind": "127.0.0.1"
   },
   "aliases": {
     "start-all.sh": "START_SERVER.sh",
+    "scripts/shell/start.sh": "START_SERVER.sh",
+    "scripts/shell/start_all.sh": "START_SERVER.sh",
     "server.js": "Unified_Server.js",
     "sovereignty_full_server.py": "python3_bridge.py"
   },

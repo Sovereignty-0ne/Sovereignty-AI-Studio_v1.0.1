@@ -24,12 +24,9 @@ class ModelFixer:
 
     def __init__(self):
         self._model_cache: dict[str, any] = {}
-        self._fallback_models: dict[str, str] = {
-            "claude": "gpt",
-            "gpt": "claude",
-            "grok": "claude",
-            "qwen": "gpt",
-        }
+        # Cross-provider fallback is opt-in only. The router must separately
+        # authorize every destination provider; the fixer never guesses.
+        self._fallback_models: dict[str, str] = {}
         self._failed_models: set[str] = set()
 
     def register_fallback(self, model: str, fallback: str) -> None:
@@ -40,7 +37,9 @@ class ModelFixer:
             model: Primary model name
             fallback: Fallback model name
         """
-        self._fallback_models[model] = fallback
+        if not isinstance(model, str) or not model.strip() or not isinstance(fallback, str) or not fallback.strip():
+            raise ValueError("model and fallback must be non-empty strings")
+        self._fallback_models[model.strip().lower()] = fallback.strip()
         log.info("Registered fallback: %s → %s", model, fallback)
 
     def get_fallback_model(self, model: str) -> Optional[str]:
@@ -59,16 +58,6 @@ class ModelFixer:
         # Check direct fallback
         if model_lower in self._fallback_models:
             return self._fallback_models[model_lower]
-
-        # Check family-based fallback
-        if "claude" in model_lower:
-            return "gpt-4"
-        elif "gpt" in model_lower:
-            return "claude-3-opus"
-        elif "grok" in model_lower:
-            return "claude-3-sonnet"
-        elif "qwen" in model_lower:
-            return "gpt-3.5-turbo"
 
         return None
 
@@ -90,23 +79,21 @@ class ModelFixer:
 
         # Check if requested model is available
         for available in available_models:
-            if model_lower in available.lower() or available.lower() in model_lower:
+            if model_lower == available.lower():
                 return available
 
         # Try fallback
         fallback = self.get_fallback_model(model)
         if fallback:
             for available in available_models:
-                if fallback.lower() in available.lower() or available.lower() in fallback.lower():
-                    log.info("Using fallback model: %s → %s", model, available)
+                if fallback.lower() == available.lower():
+                    log.info("Using explicitly registered fallback: %s → %s", model, available)
                     return available
 
-        # Use first available model as last resort
-        if available_models:
-            log.warning("No matching model found for %s, using: %s", model, available_models[0])
-            return available_models[0]
-
-        raise AIModelError(f"No available models to substitute for {model}", model=model)
+        raise AIModelError(
+            f"No exact or explicitly registered fallback model is available for {model}",
+            model=model,
+        )
 
     def mark_model_failed(self, model: str) -> None:
         """
@@ -203,7 +190,7 @@ class ModelFixer:
             model: Model name
 
         Returns:
-            Model family (claude, gpt, grok, qwen, or unknown)
+            Model family (claude, gpt, grok, devassist420, sovereignty_ai, or unknown)
         """
         model_lower = model.lower()
 
@@ -213,8 +200,10 @@ class ModelFixer:
             return "gpt"
         elif "grok" in model_lower or "xai" in model_lower:
             return "grok"
-        elif "qwen" in model_lower or "alibaba" in model_lower:
-            return "qwen"
+        elif "devassist420" in model_lower or "local_gguf" in model_lower:
+            return "devassist420"
+        elif "sovereignty_ai" in model_lower or "sovereign_api" in model_lower:
+            return "sovereignty_ai"
         elif "llama" in model_lower or "meta" in model_lower:
             return "llama"
         elif "gemini" in model_lower or "google" in model_lower:

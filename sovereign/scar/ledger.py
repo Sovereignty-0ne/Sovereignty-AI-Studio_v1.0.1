@@ -12,13 +12,13 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
-import hashlib
+from blake3 import blake3
 import json
 from typing import Any, Mapping, Protocol
 from uuid import uuid4
 
 
-GENESIS_EVENT_HASH = "0" * 64
+GENESIS_EVENT_HASH = "0" * 128
 
 
 class SCARLedgerError(RuntimeError):
@@ -82,7 +82,7 @@ def canonical_bytes(document: Mapping[str, Any]) -> bytes:
 
 def _hash_event(document: Mapping[str, Any], signature: str) -> str:
     payload = canonical_bytes({"document": document, "signature": signature})
-    return hashlib.sha256(payload).hexdigest()
+    return "blake3-512:" + blake3(payload).hexdigest(length=64)
 
 
 def _signature_text(signed: Any) -> str:
@@ -153,6 +153,43 @@ class SCARLedger:
     @property
     def events(self) -> tuple[SCAREvent, ...]:
         return tuple(self._events)
+
+    @property
+    def durable(self) -> bool:
+        """The current implementation is process-memory-only, never durable."""
+        return False
+
+    def record(
+        self,
+        *,
+        kind: str,
+        actor: str,
+        payload: Mapping[str, Any],
+        event_class: EventClass | str = EventClass.SYSTEM,
+        capability_id: str | None = None,
+        route_trace: dict[str, Any] | None = None,
+        classification_level: int = 0,
+        timestamp: str | None = None,
+    ) -> SCAREvent:
+        """Stable watcher-facing record adapter over the canonical append_event API."""
+        if not isinstance(kind, str) or not kind.strip():
+            raise ValueError("SCAR record kind must not be empty")
+        if not isinstance(actor, str) or not actor.strip():
+            raise ValueError("SCAR record actor must not be empty")
+        if not isinstance(payload, Mapping):
+            raise TypeError("SCAR record payload must be a mapping")
+        metadata = deepcopy(dict(payload))
+        metadata["actor_id"] = actor
+        return self.append_event(
+            kind,
+            actor=SCARActor.DEVICE,
+            event_class=event_class,
+            capability_id=capability_id,
+            route_trace=route_trace,
+            classification_level=classification_level,
+            metadata=metadata,
+            timestamp=timestamp,
+        )
 
     def append_event(
         self,
