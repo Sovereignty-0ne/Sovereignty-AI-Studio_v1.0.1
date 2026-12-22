@@ -23,6 +23,47 @@ EVENT_CHANNELS = ("ai_chat", "ai_response", "model_error")
 CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 _ERROR_CODE = re.compile(r"^[A-Z0-9_.-]{1,64}$")
 
+_PROVIDER_ALIASES = {
+    # DevAssist420 is a model identity; Sovereignty AI is its provider lane.
+    "devassist420": "sovereignty_ai",
+    "local_gguf": "sovereignty_ai",
+    "sovereignty_ai": "sovereignty_ai",
+    "sovereign_api": "sovereignty_ai",
+    "anthropic": "anthropic",
+    "claude": "anthropic",
+    "openai": "openai",
+    "gpt": "openai",
+    "xai": "xai",
+    "grok": "xai",
+}
+_PROVIDER_LABELS = {
+    "sovereignty_ai": "Sovereignty AI",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "xai": "xAI",
+}
+
+
+class ModelSelectionUnavailable(RuntimeError):
+    """No provider-advertised model is eligible for the requested route."""
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _normalise_provider(value: Any) -> str:
+    raw = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return _PROVIDER_ALIASES.get(raw, raw)
+
+
+def _valid_model_id(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and len(value) <= 256
+        and not any(ord(char) < 32 for char in value)
+    )
 
 class ModelRoutingDenied(RuntimeError):
     """Raised when model routing or evidence recording cannot be proven safe."""

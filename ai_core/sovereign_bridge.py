@@ -1,9 +1,8 @@
 """
 Sovereignty AI Studio — Sovereign Bridge (Python side)
-Routes all AI requests through self-hosted providers only.
-No external SaaS. No data leaves the infrastructure.
+Routes local inference through the DevAssist420 model participant.
+No external SaaS. Local GGUF is the default and does not use network transport.
 """
-
 from __future__ import annotations
 
 import os
@@ -14,28 +13,16 @@ from typing import Any, Dict, Generator, List, Optional
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Provider registry. Default order is local-only; API transport requires explicit configuration.
-# ---------------------------------------------------------------------------
-_DEFAULT_ORDER = os.getenv(
-    "SOVEREIGN_PROVIDER_ORDER", "local_gguf"
-).split(",")
+# Local-only by default. Remote adapters require explicit owner configuration.
+_DEFAULT_ORDER = os.getenv("SOVEREIGN_PROVIDER_ORDER", "local_gguf").split(",")
 
 
 class ProviderError(RuntimeError):
-    """Raised when all providers fail."""
+    """Raised when all configured sovereign providers fail."""
 
 
 class SovereignBridge:
-    """
-    Abstract provider interface that routes AI requests to self-hosted models.
-
-    Instantiate once per application and reuse across requests:
-
-        bridge = SovereignBridge()
-        response = bridge.chat([{"role": "user", "content": "Hello"}],
-                               context={"userId": "u1", "orgId": "o1"})
-    """
+    """Route inference to explicitly configured sovereign model adapters."""
 
     def __init__(
         self,
@@ -48,7 +35,11 @@ class SovereignBridge:
     ):
         self._order = provider_order or _DEFAULT_ORDER
         self._cfg = {
-            "model_path": sovereign_model_path or os.getenv("SOVEREIGN_MODEL_PATH"),
+            "model_path": (
+                sovereign_model_path
+                or os.getenv("SOVEREIGN_DEVASSIST420_MODEL_PATH")
+                or os.getenv("SOVEREIGN_MODEL_PATH")
+            ),
             "onnx_path": sovereign_onnx_path or os.getenv("SOVEREIGN_ONNX_PATH"),
             "api_url": sovereign_api_url or os.getenv(
                 "SOVEREIGN_API_URL", "http://localhost:9898/api/ai"
@@ -56,10 +47,6 @@ class SovereignBridge:
         }
         self._providers: Dict[str, Any] = {}
         self._watcher_adapter = watcher_adapter
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
 
     def chat(
         self,
@@ -126,32 +113,26 @@ class SovereignBridge:
         yield from buffered
 
     def health(self) -> Dict[str, Any]:
-        """Return health status for all configured providers."""
+        """Report local readiness without downloading weights or probing a network."""
         status: Dict[str, Any] = {}
         for name in self._order:
             name = name.strip()
             try:
-                provider = self._get_provider(name)
-                status[name] = provider.health()
+                status[name] = self._get_provider(name).health()
             except Exception as exc:  # noqa: BLE001
-                status[name] = {"ok": False, "error": str(exc)}
+                status[name] = {"ok": False, "error_type": type(exc).__name__}
         return status
 
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
     def _get_provider(self, name: str) -> Any:
-        """Lazy-load and cache provider instances."""
         if name not in self._providers:
             self._providers[name] = self._load_provider(name)
         return self._providers[name]
 
     def _load_provider(self, name: str) -> Any:
         if name == "local_gguf":
-            from ai_core.providers.local_inference import GGUFProvider
+            from ai_core.providers.devassist420_model import DevAssist420ModelAdapter
 
-            return GGUFProvider(self._cfg["model_path"])
+            return DevAssist420ModelAdapter(self._cfg["model_path"])
         if name == "local_onnx":
             from ai_core.providers.local_inference import ONNXProvider
 
@@ -162,10 +143,6 @@ class SovereignBridge:
             return SovereignAPIProvider(self._cfg["api_url"])
         raise ValueError(f"Unknown sovereign provider: {name!r}")
 
-
-# ---------------------------------------------------------------------------
-# Usage tracking helper (thin wrapper — analytics module does the heavy lift)
-# ---------------------------------------------------------------------------
 
 def track_usage(
     user_id: str,
@@ -189,4 +166,4 @@ def track_usage(
     except ImportError:
         logger.debug("analytics.usage_tracker not available; skipping usage record")
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Usage tracking failed: %s", exc)
+        logger.warning("Usage tracking failed: %s", type(exc).__name__)

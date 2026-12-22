@@ -38,6 +38,8 @@ from backend.policy.provider_lane_policy import (
     ProviderLaneRegistry,
     authorize_provider_dispatch,
 )
+from watchers.ai_model_watcher import AIModelWatcher
+from watchers.event_bus import EventBus
 
 logger = logging.getLogger(__name__)
 PROVIDER_ORDER = ["xai", "anthropic", "openai"]
@@ -70,6 +72,9 @@ class AIRouter:
         self._evidence_sink = None
         self._council_adapter = None
         self._judge_provider_id: str | None = None
+        self._model_event_bus = EventBus()
+        self.model_watcher = AIModelWatcher(self._model_event_bus)
+        self._model_watcher_started = False
         if providers is None:
             self._init_providers()
 
@@ -218,6 +223,10 @@ class AIRouter:
             owner_id=self._owner_id,
             required_scope=route_scope,
         )
+        if not self._model_watcher_started:
+            await self.model_watcher.start()
+            self._model_watcher_started = True
+
         self._append_evidence({
             "who": "DevAssist420",
             "what": "GATE_AUTHORIZATION_ACCEPTED",
@@ -301,6 +310,7 @@ class AIRouter:
             if model:
                 kwargs["model"] = model
 
+            provider_started = time.perf_counter()
             try:
                 provider_result = await provider.chat(**kwargs)
             except Exception as exc:
@@ -323,6 +333,19 @@ class AIRouter:
                 retryable = isinstance(exc, httpx.TransportError) or (
                     status_code == 429 or (status_code is not None and 500 <= status_code <= 599)
                 )
+                if isinstance(model, str) and model.strip():
+                    try:
+                        await self._model_event_bus.publish("model_error", {
+                            "provider_id": provider_name,
+                            "model_id": model.strip(),
+                            "error_type": type(exc).__name__,
+                            "http_status": status_code,
+                        })
+                    except Exception as event_exc:
+                        logger.warning(
+                            "Model watcher error event delivery failed: %s",
+                            type(event_exc).__name__,
+                        )
                 self._append_evidence({
                     "who": "DevAssist420",
                     "what": "PROVIDER_TRANSPORT_FAILURE" if retryable else "PROVIDER_TERMINAL_FAILURE",
@@ -433,6 +456,46 @@ class AIRouter:
                     f"Provider {provider_name} returned malformed output; output withheld"
                 )
             candidate = provider_result["text"]
+            actual_model_id = provider_result.get("model")
+            identity_confirmed = isinstance(actual_model_id, str) and bool(actual_model_id.strip())
+            actual_model_id = actual_model_id.strip() if identity_confirmed else "unreported"
+            latency_ms = (time.perf_counter() - provider_started) * 1000.0
+
+            model_event = {
+                "provider_id": provider_name,
+                "model_id": actual_model_id,
+                "agent": provider_name,
+                "model_version": provider_result.get("model_version"),
+                "model_fingerprint": provider_result.get("model_fingerprint"),
+                "latency_ms": latency_ms,
+                "task_id": task_id,
+            }
+            try:
+                await self._model_event_bus.publish("ai_chat", model_event)
+                await self._model_event_bus.publish("ai_response", model_event)
+            except Exception as exc:
+                logger.warning("Model watcher event delivery failed: %s", type(exc).__name__)
+
+            self._append_evidence({
+                "who": "Sovereignty AI Router",
+                "what": "PROVIDER_MODEL_OBSERVED" if actual_model_id != "unreported" else "PROVIDER_MODEL_UNREPORTED",
+                "when": datetime.now(timezone.utc).isoformat(),
+                "where": "backend.app.services.ai_router",
+                "why": "Record the exact model identity returned by the selected provider",
+                "how": "provider response metadata; no model identity inferred from agent label",
+                "authorization": claims.proof_id,
+                "memory_loaded": "UNKNOWN",
+                "network_accessed": True,
+                "files_changed": [],
+                "result": "OBSERVED" if identity_confirmed else "UNREPORTED",
+                "task_id": task_id,
+                "provider_id": provider_name,
+                "model_id": actual_model_id,
+                "identity_confirmed": identity_confirmed,
+                "model_version": provider_result.get("model_version"),
+                "model_fingerprint": provider_result.get("model_fingerprint"),
+                "latency_ms": latency_ms,
+            })
             if not candidate.strip():
                 if self._loss_prevention is not None:
                     self._loss_prevention.record_outcome(
@@ -642,6 +705,8 @@ class AIRouter:
                     "discarded_tokens": 0 if type(completion_tokens) is int else None,
                 })
             result = dict(provider_result)
+            result["provider_id"] = provider_name
+            result["model_id"] = actual_model_id
             result["text"] = receipt.output
             result["heavy_judge_verdict"] = dict(verdict)
             result["heavy_judge_outcome"] = "PASS"

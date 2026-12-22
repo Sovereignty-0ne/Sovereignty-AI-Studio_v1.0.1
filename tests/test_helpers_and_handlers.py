@@ -391,6 +391,13 @@ class TestModelSelector:
         assert ModelCategory.JUDGE in CATEGORY_MODELS
         assert len(CATEGORY_MODELS[ModelCategory.JUDGE]) == 1
 
+    def test_sovereign_provider_categories_replace_qwen(self):
+        assert ModelCategory.DEVASSIST420 in CATEGORY_MODELS
+        assert ModelCategory.SOVEREIGNTY_AI_PROVIDER in CATEGORY_MODELS
+        assert "DevAssist420" in [name for name, _ in CATEGORY_MODELS[ModelCategory.DEVASSIST420]]
+        assert "Sovereignty AI Provider" in [name for name, _ in CATEGORY_MODELS[ModelCategory.SOVEREIGNTY_AI_PROVIDER]]
+        assert not hasattr(ModelCategory, "QWEN")
+
     def test_generate_model_map_flat(self):
         model_map = generate_model_map()
         assert isinstance(model_map, dict)
@@ -400,11 +407,9 @@ class TestModelSelector:
         model_map = generate_model_map()
         assert "super-grok-heavy-4-2" in model_map
 
-    def test_medical_hipaa_models_first(self):
-        """HIPAA-compliant medical models must appear at the start of MEDICAL."""
-        medical_names = [name for name, _ in CATEGORY_MODELS[ModelCategory.MEDICAL]]
-        assert "SuperGrok-4.20-Med-HIPAA" in medical_names[:2]
-        assert "Grok-Med-HIPAA" in medical_names[:2]
+    def test_medical_profile_routes_through_sovereignty_provider(self):
+        medical_entries = CATEGORY_MODELS[ModelCategory.MEDICAL]
+        assert medical_entries[0] == ("Sovereignty AI Medical Profile", "sovereignty_ai")
 
     def test_get_category_for_known_model(self):
         cat = get_category_for_model("gpt-4o")
@@ -424,10 +429,10 @@ class TestModelSelector:
         # No duplicate display names (ignoring legacy alias)
         assert len(names) == len(set(names))
 
-    def test_claude_current_aliases_present(self):
+    def test_claude_aliases_resolve_provider_not_pinned_model(self):
         model_map = generate_model_map()
         for alias in ("claude-opus", "claude-sonnet", "claude-haiku"):
-            assert alias in model_map
+            assert model_map[alias] == "anthropic"
 
     def test_build_judge_unknown_model_raises(self, monkeypatch):
         from ai_core.model_selector import build_judge
@@ -440,3 +445,27 @@ class TestModelSelector:
         monkeypatch.delenv("LOCAL_LLM", raising=False)
         with pytest.raises(ValueError, match="model must be specified"):
             build_judge()
+
+
+    def test_legacy_src_catalog_is_provider_first_and_has_no_qwen(self):
+        from src.utils.constance import CATEGORY_MODELS as legacy_categories
+        from src.utils.constance import ModelCategory as LegacyModelCategory
+
+        assert LegacyModelCategory.DEVASSIST420 in legacy_categories
+        assert LegacyModelCategory.SOVEREIGNTY_AI_PROVIDER in legacy_categories
+        assert not hasattr(LegacyModelCategory, "QWEN")
+        assert legacy_categories[LegacyModelCategory.DEVASSIST420][0].name == "devassist420"
+
+    def test_build_judge_uses_provider_aliases_without_pinned_model_ids(self):
+        from ai_core.model_selector import build_judge
+        from ai_core.providers.devassist420_model import DevAssist420ModelAdapter
+        from ai_core.providers.sovereign_api import SovereignAPIProvider
+        from backend.app.services.providers.anthropic_provider import AnthropicProvider
+        from backend.app.services.providers.openai_provider import OpenAIProvider
+        from backend.app.services.providers.xai_provider import XAIProvider
+
+        assert isinstance(build_judge(model="DevAssist420"), DevAssist420ModelAdapter)
+        assert isinstance(build_judge(model="Sovereignty AI Provider", api_url="http://localhost:9899/api/ai"), SovereignAPIProvider)
+        assert isinstance(build_judge(model="Anthropic / Claude Provider", api_key="test"), AnthropicProvider)
+        assert isinstance(build_judge(model="OpenAI / GPT Provider", api_key="test"), OpenAIProvider)
+        assert isinstance(build_judge(model="xAI / Grok Provider", api_key="test"), XAIProvider)
