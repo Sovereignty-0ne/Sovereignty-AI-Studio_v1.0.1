@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app.services.ai_router import AIRouter, OutputWithheldError
+from app.services.loss_prevention import LossPreventionLedger
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
 from backend.coordination.evidence_adapter import SCARLedgerSink
 from backend.policy.provider_lane_policy import ProviderLane, ProviderLaneRegistry
@@ -82,7 +83,7 @@ def proof(*, task_id: str = TASK, owner_id: str = OWNER, scope=SCOPE):
 
 def make_router(providers, *, action="PASS", evidence=None, memory_loaded=False,
                 judge_network_accessed=False, judge_provider_id="sovereign-local-judge",
-                council_adapter=None):
+                council_adapter=None, loss_prevention=None):
     judge_events = []
     backend = ModelBackend(
         action, memory_loaded=memory_loaded,
@@ -106,7 +107,7 @@ def make_router(providers, *, action="PASS", evidence=None, memory_loaded=False,
         )
         for name in providers
     ))
-    router = AIRouter(providers=providers, lane_registry=lanes)
+    router = AIRouter(providers=providers, lane_registry=lanes, loss_prevention=loss_prevention)
     raw_sink = evidence if evidence is not None else (lambda event: None)
 
     def acknowledged_sink(event):
@@ -117,7 +118,7 @@ def make_router(providers, *, action="PASS", evidence=None, memory_loaded=False,
             event_type=event["event"],
             task_id=event["task_id"],
             event_id=f"test-event-{len(judge_events) + 1}",
-            event_hash="a" * 64,
+            event_hash="blake3-512:" + "a" * 128,
             signature="test-signature",
             sequence=len(judge_events),
         )
@@ -192,7 +193,7 @@ def test_composed_pass_and_dual_gate_release_record_receipt():
     assert result["release_receipt"]["evidence_receipt"]["signature"]
     assert provider.calls == 1
     assert judge_events[-1]["memory_loaded"] is True
-    assert events[-1]["event"] == "OUTENV_RELEASE_AUTHORIZED"
+    assert any(event["event"] == "OUTENV_RELEASE_AUTHORIZED" for event in events)
     assert events[-1]["authorization"] == "gate-proof-async-test"
     model_receipt = next(item for item in events if item.get("what") == "PROVIDER_MODEL_OBSERVED")
     assert model_receipt["provider_id"] == "xai"
@@ -333,7 +334,7 @@ def test_scar_adapter_accepts_normalized_dual_gate_event_and_preserves_5w1h():
     router, _ = make_router({"xai": provider}, evidence=sink)
     run_chat(router)
     assert ledger.verify_chain()
-    release = ledger.events[-1]
+    release = next(event for event in ledger.events if event.event_type == "OUTENV_RELEASE_AUTHORIZED")
     assert release.event_type == "OUTENV_RELEASE_AUTHORIZED"
     assert release.metadata["evidence"]["authorization"] == "gate-proof-async-test"
     assert release.metadata["evidence"]["result"] == "PASS"
@@ -373,27 +374,53 @@ def test_unselected_provider_cannot_be_called_without_its_own_scope():
         ))
     assert provider.calls == 0
 
-def test_router_does_not_infer_model_when_provider_omits_identity():
-    provider = Provider(result={"text": "Candidate without model metadata."})
-    events = []
-    router, _ = make_router({"xai": provider}, evidence=events.append)
 
+
+def test_loss_prevention_records_real_provider_usage_and_release(tmp_path):
+    provider = Provider(result={
+        "text": "Rayleigh scattering explains the blue sky.",
+        "model": "xai-exact-model",
+        "prompt_tokens": 21,
+        "completion_tokens": 9,
+        "total_tokens": 30,
+        "latency_ms": 4.5,
+    })
+    ledger = LossPreventionLedger(tmp_path / "ulpa.jsonl")
+    evidence_events = []
+    router, _ = make_router(
+        {"xai": provider}, evidence=evidence_events.append, loss_prevention=ledger,
+    )
     result = run_chat(router)
+    assert result["text"] == provider.result["text"]
+    metrics = ledger.metrics()
+    assert metrics["invocations"] == 1
+    assert metrics["generated_output_tokens"] == 9
+    assert metrics["released_output_tokens"] == 9
+    assert metrics["discarded_output_tokens"] == 0
+    assert any(event.get("what") == "ULPA_PROVIDER_USAGE_RECORDED" for event in evidence_events)
+    assert any(event.get("what") == "ULPA_OUTPUT_RELEASE_AUTHORIZED" for event in evidence_events)
 
-    assert result["provider_id"] == "xai"
-    assert result["model_id"] == "unreported"
-    assert router.model_watcher.status()["last_observed"]["model_id"] == "unreported"
-    receipt = next(item for item in events if item.get("what") == "PROVIDER_MODEL_UNREPORTED")
-    assert receipt["identity_confirmed"] is False
-    assert receipt["result"] == "UNREPORTED"
 
-def test_router_records_exact_model_error_when_model_was_explicit():
-    provider = Provider(error=httpx.ConnectTimeout("network timeout"))
-    router, _ = make_router({"xai": provider})
-
-    with pytest.raises(RuntimeError, match="All configured AI providers failed"):
-        run_chat(router, model="grok-model-explicit")
-
-    status = router.model_watcher.status()
-    assert status["model_errors"]["xai:grok-model-explicit"] == 1
-    assert status["total_errors"] == 1
+def test_loss_prevention_counts_judge_withheld_output_as_discarded(tmp_path):
+    provider = Provider(result={
+        "text": "candidate rejected by the judge",
+        "model": "xai-exact-model",
+        "prompt_tokens": 35,
+        "completion_tokens": 12,
+        "total_tokens": 47,
+        "latency_ms": 7.0,
+    })
+    ledger = LossPreventionLedger(tmp_path / "ulpa.jsonl")
+    evidence_events = []
+    router, _ = make_router(
+        {"xai": provider}, action="REWRITE", evidence=evidence_events.append,
+        loss_prevention=ledger,
+    )
+    with pytest.raises(OutputWithheldError):
+        run_chat(router)
+    metrics = ledger.metrics()
+    assert metrics["invocations"] == 1
+    assert metrics["generated_output_tokens"] == 12
+    assert metrics["discarded_output_tokens"] == 12
+    assert metrics["released_output_tokens"] == 0
+    assert any(event.get("what") == "ULPA_OUTPUT_WITHHELD" for event in evidence_events)

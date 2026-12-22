@@ -29,13 +29,27 @@ jobs:
           auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
           git -c http.extraheader="AUTHORIZATION: basic ${auth}" fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
-          git config --unset-all http.extraheader 2>/dev/null || true
+          # The authorization header is scoped to this fetch invocation via git -c; it is not persisted.
 
       - name: Install njsscan
         run: |
           set -Eeuo pipefail
           python3 -m pip install --upgrade pip
           python3 -m pip install --no-cache-dir njsscan
+
+      - name: Validate Node bridge JavaScript syntax before security scan
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mapfile -d '' js_files < <(find node-bridge -type f -name '*.js' -print0 | sort -z)
+          if (("${#js_files[@]}" == 0)); then
+            echo "FAIL: no Node bridge JavaScript files found"
+            exit 1
+          fi
+          for file in "${js_files[@]}"; do
+            printf 'Checking JavaScript syntax: %s\\n' "$file"
+            node --check "$file"
+          done
 
       - name: Scan Node sources (hard fail on findings severity)
         shell: bash
