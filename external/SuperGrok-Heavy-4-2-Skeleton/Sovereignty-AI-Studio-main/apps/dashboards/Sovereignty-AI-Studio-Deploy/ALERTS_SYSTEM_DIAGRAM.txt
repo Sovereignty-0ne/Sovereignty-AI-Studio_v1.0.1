@@ -1,3 +1,5 @@
+HISTORICAL ARCHIVE: legacy React/TypeScript diagram; not active runtime.
+
 ╔═══════════════════════════════════════════════════════════════════════════════╗
 ║                    SOVEREIGNTY AI STUDIO - LIVE ALERTS SYSTEM                 ║
 ╚═══════════════════════════════════════════════════════════════════════════════╝
