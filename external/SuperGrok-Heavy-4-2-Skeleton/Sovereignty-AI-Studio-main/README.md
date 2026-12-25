@@ -1,3 +1,4 @@
+<!-- ARCHIVED VENDORED SNAPSHOT: historical frontend references are not active runtime. -->
 # Sovereignty AI Studio
 
 [![CI](https://github.com/Appel420/Sovereignty-AI-Studio/workflows/CI/badge.svg)](https://github.com/Appel420/Sovereignty-AI-Studio/actions)
