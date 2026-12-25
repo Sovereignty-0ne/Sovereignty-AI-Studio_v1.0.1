@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from loop_guard import LoopGuard
 
 
@@ -54,16 +53,16 @@ def test_history_is_bounded() -> None:
 
 
 def test_rejects_invalid_configuration() -> None:
-    with pytest.raises(ValueError, match="max_history"):
+    with testkit.raises(ValueError, match="max_history"):
         LoopGuard(max_history=0)
 
-    with pytest.raises(ValueError, match="similarity_threshold"):
+    with testkit.raises(ValueError, match="similarity_threshold"):
         LoopGuard(similarity_threshold=-0.01)
 
-    with pytest.raises(ValueError, match="similarity_threshold"):
+    with testkit.raises(ValueError, match="similarity_threshold"):
         LoopGuard(similarity_threshold=1.01)
 
-    with pytest.raises(ValueError, match="repeat_limit"):
+    with testkit.raises(ValueError, match="repeat_limit"):
         LoopGuard(repeat_limit=1)
 
 
