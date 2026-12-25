@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from ai_core.providers import devassist420_model
 
 
@@ -62,21 +61,21 @@ def test_devassist_adapter_health_is_truthful_and_network_free(monkeypatch):
     }
 
 
-@pytest.mark.parametrize("messages", [None, [], "not-a-list"])
+@testkit.mark.parametrize("messages", [None, [], "not-a-list"])
 def test_devassist_adapter_rejects_invalid_messages(monkeypatch, messages):
     monkeypatch.setattr(devassist420_model, "GGUFProvider", FakeGGUF)
     adapter = devassist420_model.DevAssist420ModelAdapter()
 
-    with pytest.raises(ValueError, match="messages"):
+    with testkit.raises(ValueError, match="messages"):
         adapter.chat(messages)
 
 
-@pytest.mark.parametrize("max_tokens", [0, -1, True, 1.5])
+@testkit.mark.parametrize("max_tokens", [0, -1, True, 1.5])
 def test_devassist_adapter_rejects_invalid_token_limits(monkeypatch, max_tokens):
     monkeypatch.setattr(devassist420_model, "GGUFProvider", FakeGGUF)
     adapter = devassist420_model.DevAssist420ModelAdapter()
 
-    with pytest.raises(ValueError, match="max_tokens"):
+    with testkit.raises(ValueError, match="max_tokens"):
         adapter.chat([{"role": "user", "content": "hello"}], max_tokens=max_tokens)
 
 
