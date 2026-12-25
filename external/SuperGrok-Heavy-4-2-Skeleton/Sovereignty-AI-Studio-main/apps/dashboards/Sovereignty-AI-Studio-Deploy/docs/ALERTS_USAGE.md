@@ -1,3 +1,4 @@
+<!-- HISTORICAL ARCHIVE: describes a legacy React/TypeScript frontend. Not active runtime. -->
 # Live Alerts System - Usage Guide
 
 ## Overview
