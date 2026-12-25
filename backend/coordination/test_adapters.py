@@ -1,8 +1,7 @@
 """Adapter-boundary tests for Genesis, DevAssist, and evidence."""
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
 from backend.coordination.devassist_adapter import DevAssistExecutionAdapter
 from backend.coordination.evidence_adapter import (
@@ -52,12 +51,12 @@ def genesis() -> GenesisRouterAdapter:
 
 
 def test_genesis_does_not_route_denied_work() -> None:
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         genesis().decide(task(), {"decision": "DENY", "policy_hash": "sha256:p"})
 
 
 def test_genesis_rejects_forgeable_owner_authorized_dict() -> None:
-    with pytest.raises(PermissionError, match="verified Gate authorization proof"):
+    with testkit.raises(PermissionError, match="verified Gate authorization proof"):
         genesis().decide(
             task(),
             {"decision": "OWNER_AUTHORIZED", "policy_hash": "sha256:policy"},
@@ -72,7 +71,7 @@ def test_genesis_routes_by_mode_without_executing() -> None:
 
 
 def test_genesis_rejects_task_id_mismatch() -> None:
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         genesis().decide(task(), approved_proof(task_id="other-task"))
 
 
@@ -81,7 +80,7 @@ def test_genesis_rejects_scope_escalation() -> None:
     wide = TaskEnvelope(
         "task-1", "owner", "owner", scope=("repo/", "admin"), mode="offline"
     )
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         genesis().decide(wide, narrow)
 
 
@@ -97,7 +96,7 @@ def test_devassist_rejects_scope_or_route_mismatch() -> None:
     adapter = DevAssistExecutionAdapter(lambda _task, _route: {"status": "COMPLETED"})
     route = genesis().decide(task(), approved_proof())
     other = TaskEnvelope("task-2", "owner", "owner", mode="offline")
-    with pytest.raises(ValueError, match="task_id"):
+    with testkit.raises(ValueError, match="task_id"):
         adapter.execute(other, route)
 
 
@@ -116,7 +115,7 @@ def test_evidence_adapter_delegates_to_existing_stores() -> None:
 
 
 def test_evidence_sink_is_required() -> None:
-    with pytest.raises(TypeError, match="append_scar"):
+    with testkit.raises(TypeError, match="append_scar"):
         EvidenceAdapter(append_scar=None)  # type: ignore[arg-type]
 
 
@@ -144,7 +143,7 @@ def test_scar_append_failure_fails_closed() -> None:
     def fail(_event: dict) -> None:
         raise OSError("disk full")
 
-    with pytest.raises(EvidenceWriteError, match="SCAR append failed"):
+    with testkit.raises(EvidenceWriteError, match="SCAR append failed"):
         EvidenceAdapter(append_scar=fail).record(receipt, route)
 
 
@@ -157,7 +156,7 @@ def test_repmhl_failure_fails_closed_after_scar_write() -> None:
     def fail(_event: dict) -> None:
         raise OSError("repmhl unavailable")
 
-    with pytest.raises(EvidenceWriteError, match="REPMHL binding failed"):
+    with testkit.raises(EvidenceWriteError, match="REPMHL binding failed"):
         EvidenceAdapter(append_scar=scar_events.append, record_repmhl=fail).record(
             receipt, route
         )
