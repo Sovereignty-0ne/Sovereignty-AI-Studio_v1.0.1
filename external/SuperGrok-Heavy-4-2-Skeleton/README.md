@@ -1,3 +1,5 @@
+ARCHIVED VENDORED SNAPSHOT — historical React frontend descriptions below are not active runtime and must not be built or launched.
+
 # SuperGrok-Heavy-4-2-Skeleton
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
