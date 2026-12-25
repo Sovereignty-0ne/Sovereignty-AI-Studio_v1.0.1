@@ -5,8 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-import pytest
-
+from scripts.native_testkit import testkit
 from scripts import local_integration
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,12 +18,12 @@ def test_manifest_declares_repositories() -> None:
     assert all(item["id"] and item["relative_path"] for item in manifest["repositories"])
 
 
-def test_required_missing_repository_fails_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_required_missing_repository_fails_closed(tmp_path: Path, monkeypatch: testkit.MonkeyPatch) -> None:
     monkeypatch.setenv("SOVEREIGNTY_WORKSPACE", str(tmp_path))
     assert local_integration.check() != 0
 
 
-def test_preflight_does_not_use_remote_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_preflight_does_not_use_remote_urls(monkeypatch: testkit.MonkeyPatch) -> None:
     calls: list[list[str]] = []
 
     def fake_run(*args, **kwargs):
