@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-import pytest
+from scripts.native_testkit import testkit
 from nacl.signing import SigningKey
 
 from sovereignty_ai.black_canary import KeyRegistry, RepoMerkleTree, SecureLeaf, TrustAnchor
@@ -22,7 +22,7 @@ def test_secure_leaf_round_trip_and_tamper_rejection() -> None:
     key = os.urandom(32)
     leaf = SecureLeaf.seal(b"secret", master_key=key, key_id="owner-v1", aad=b"repo")
     assert leaf.open(master_key=key, aad=b"repo") == b"secret"
-    with pytest.raises(Exception):
+    with testkit.raises(Exception):
         leaf.open(master_key=key, aad=b"wrong")
 
 
