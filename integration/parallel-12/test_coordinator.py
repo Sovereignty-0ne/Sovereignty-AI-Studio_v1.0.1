@@ -1,6 +1,5 @@
 import asyncio
-import pytest
-
+from scripts.native_testkit import testkit
 from coordinator import Parallel12Coordinator, load_registry, validate_preflight
 
 
@@ -25,13 +24,13 @@ def test_registry_contains_twelve_unique_repositories():
 
 
 def test_preflight_fails_closed():
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         validate_preflight({"owner_acceptance": True})
 
 
 def test_missing_adapter_blocks_stage_before_execution():
     coordinator = Parallel12Coordinator({}, authorization_verifier=lambda _auth, _task: True)
-    with pytest.raises(RuntimeError, match="adapters unbound"):
+    with testkit.raises(RuntimeError, match="adapters unbound"):
         asyncio.run(coordinator.run_stage(
             stage_id="stage-1-control",
             task_id="task-1",
@@ -50,7 +49,7 @@ def test_missing_authorization_blocks_before_adapter():
         "genesis": adapter, "gateone": adapter,
         "sovereignty-gate": adapter, "risk-engine": adapter,
     }, authorization_verifier=lambda auth, task: auth.is_valid_for(task))
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         asyncio.run(coordinator.run_stage(
             stage_id="stage-1-control",
             task_id="task-1",
@@ -84,7 +83,7 @@ def test_parallel_stage_runs_all_registered_adapters():
 
 def test_later_stage_requires_prior_stage_pass():
     coordinator = Parallel12Coordinator({}, authorization_verifier=lambda _auth, _task: True)
-    with pytest.raises(RuntimeError, match="dependencies incomplete"):
+    with testkit.raises(RuntimeError, match="dependencies incomplete"):
         asyncio.run(coordinator.run_stage(
             stage_id="stage-2-parallel-analysis",
             task_id="task-1",
@@ -102,7 +101,7 @@ def test_registry_rejects_stage_dependency_cycle(monkeypatch, tmp_path):
     path = tmp_path / "registry.json"
     path.write_text(json.dumps(registry), encoding="utf-8")
     monkeypatch.setattr(module, "REGISTRY_PATH", path)
-    with pytest.raises(ValueError, match="cycle"):
+    with testkit.raises(ValueError, match="cycle"):
         module.load_registry()
 
 
@@ -115,7 +114,7 @@ def test_cryptographic_verifier_failure_blocks_stage():
         "genesis": adapter, "gateone": adapter,
         "sovereignty-gate": adapter, "risk-engine": adapter,
     }, authorization_verifier=lambda _auth, _task: False)
-    with pytest.raises(PermissionError, match="cryptographic verification"):
+    with testkit.raises(PermissionError, match="cryptographic verification"):
         asyncio.run(coordinator.run_stage(
             stage_id="stage-1-control", task_id="task-1", payload={},
             authorization=Authorization(), preflight_evidence=PREFLIGHT,
@@ -124,20 +123,20 @@ def test_cryptographic_verifier_failure_blocks_stage():
 
 
 def test_constructor_rejects_unregistered_adapter():
-    with pytest.raises(ValueError, match="unregistered adapter"):
+    with testkit.raises(ValueError, match="unregistered adapter"):
         Parallel12Coordinator({"unexpected-repo": asyncio.sleep}, lambda _a, _t: True)
 
 
 def test_constructor_rejects_sync_adapter():
     def sync_adapter(**_kwargs):
         return {"status": "pass"}
-    with pytest.raises(TypeError, match="async callables"):
+    with testkit.raises(TypeError, match="async callables"):
         Parallel12Coordinator({"genesis": sync_adapter}, lambda _a, _t: True)
 
 
 def test_payload_rejects_non_finite_json_values():
     coordinator = Parallel12Coordinator({}, lambda _a, _t: True)
-    with pytest.raises(ValueError, match="finite JSON"):
+    with testkit.raises(ValueError, match="finite JSON"):
         asyncio.run(coordinator.run_stage(
             stage_id="stage-1-control", task_id="task-1",
             payload={"unsafe": float("nan")}, authorization=Authorization(),
