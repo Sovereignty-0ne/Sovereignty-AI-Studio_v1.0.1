@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
+from scripts.native_testkit import testkit
 from ai_core.providers import sovereign_api
 
 
@@ -79,5 +78,5 @@ def test_sovereignty_api_rejects_catalog_without_model_ids(monkeypatch):
         jwt_token="",
     )
 
-    with pytest.raises(RuntimeError, match="no usable model IDs"):
+    with testkit.raises(RuntimeError, match="no usable model IDs"):
         provider.list_models()
