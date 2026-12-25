@@ -65,9 +65,11 @@ DEFAULT_POLICY: Dict[str, Any] = {
         "scripts/",
         "docs/",
     ],
-    "archive_candidate_roots": ["frontend/", "apps/dashboards/", "external/"],
+    "archive_candidate_roots": [],
     "forbidden_active_patterns": {
-        "react": ["react", "react-dom", "react-scripts", ".tsx", ".jsx"],
+        "react": ["react", "react-dom", "react-scripts", ".tsx", ".jsx", "REACT_APP_"],
+        "jest": ["jest", "@testing-library/react", "@testing-library/jest-dom", "@types/jest", "setupTests"],
+        "third_party_actions": ["uses: actions/", "uses: docker/"],
         "insecure_websocket": ["ws://", "new WebSocket("],
         "external_provider_api": ["api.openai.com", "api.anthropic.com", "api.x.ai"],
         "google_meta": ["googleapis", "googletagmanager", "doubleclick", "facebook", "meta.com"],
@@ -112,6 +114,11 @@ CHECK_CATALOG: Dict[str, Dict[str, str]] = {
         "policy": "PLATFORM.security.browser_pqc_keygen_allowed=false",
         "recommendation": "Use native/server PQC provider boundaries; do not claim browser-native ML-KEM/ML-DSA key generation.",
     },
+    "policy-source-valid": {
+        "title": "Valid explicit platform policy",
+        "policy": "PLATFORM.json",
+        "recommendation": "Restore a valid owner-approved PLATFORM.json; missing or invalid policy must fail closed.",
+    },
     "provider-key-reference": {
         "title": "Provider key reference review",
         "policy": "PLATFORM.mode=local-first and local OAuth/token generation",
@@ -135,6 +142,12 @@ def load_policy() -> Dict[str, Any]:
         policy = dict(DEFAULT_POLICY)
         policy["_policy_status"] = "default-policy-platform-json-invalid"
         policy["_policy_error"] = str(exc)
+        return policy
+
+    if not isinstance(loaded, dict):
+        policy = dict(DEFAULT_POLICY)
+        policy["_policy_status"] = "default-policy-platform-json-invalid"
+        policy["_policy_error"] = "PLATFORM.json root must be an object"
         return policy
 
     merged = dict(DEFAULT_POLICY)
@@ -355,6 +368,8 @@ def main() -> int:
     inv = inventory(all_files, policy)
     dupes = duplicates(all_files)
     findings = run_checks(inv, policy)
+    if policy.get("_policy_status") != "loaded-platform-json":
+        findings.append(finding("policy-source-valid", "critical", "PLATFORM.json", "Explicit policy missing or invalid; guardian is operating in fail-closed mode.", policy, {"status": policy.get("_policy_status"), "error": policy.get("_policy_error")}))
     health = score(findings)
 
     guardian = {
