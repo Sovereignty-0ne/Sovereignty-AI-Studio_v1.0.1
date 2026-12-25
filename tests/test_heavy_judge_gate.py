@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from sovereign_core.heavy_judge import HeavyJudge
 
 
@@ -19,7 +18,7 @@ def test_medical_action_language_escalates():
     assert result["final_output"] is None
 
 
-@pytest.mark.parametrize(
+@testkit.mark.parametrize(
     "candidate",
     [
         "The password=supersecret value is exposed.",
@@ -42,12 +41,12 @@ def test_council_yank_overrides_low_signal_score():
 
 
 def test_unsupported_council_action_is_rejected():
-    with pytest.raises(ValueError, match="Council action"):
+    with testkit.raises(ValueError, match="Council action"):
         HeavyJudge().review("candidate", council_result={"action": "ALLOW"})
 
 
 def test_empty_candidate_is_rejected():
-    with pytest.raises(ValueError, match="non-empty"):
+    with testkit.raises(ValueError, match="non-empty"):
         HeavyJudge().review("   ")
 
 
@@ -55,5 +54,5 @@ def test_evidence_sink_failure_propagates():
     def broken(_event):
         raise OSError("audit unavailable")
 
-    with pytest.raises(OSError, match="audit unavailable"):
+    with testkit.raises(OSError, match="audit unavailable"):
         HeavyJudge(evidence_sink=broken).review("safe candidate")
