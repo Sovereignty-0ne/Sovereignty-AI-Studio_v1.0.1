@@ -1,3 +1,4 @@
+<!-- Current test policy: native standard-library runner only; pytest is not active runtime. -->
 # Helpers, Fixers, Listeners, and Error Handlers
 
 This document describes the new infrastructure for error handling, utilities, self-healing, and event monitoring in Sovereignty AI Studio.
