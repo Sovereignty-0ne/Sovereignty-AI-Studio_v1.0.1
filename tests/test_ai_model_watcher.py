@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
+from scripts.native_testkit import testkit
 from watchers.ai_model_watcher import AIModelWatcher, ModelSelectionUnavailable
 
 
@@ -75,7 +74,7 @@ def test_multiple_models_without_explicit_default_fail_closed():
     )
     asyncio.run(watcher.refresh_catalog())
 
-    with pytest.raises(ModelSelectionUnavailable):
+    with testkit.raises(ModelSelectionUnavailable):
         watcher.select_route({"provider": "sovereignty_ai"})
 
 
@@ -86,7 +85,7 @@ def test_qwen_is_not_a_builtin_provider_or_fallback():
     )
     asyncio.run(watcher.refresh_catalog())
 
-    with pytest.raises(ModelSelectionUnavailable):
+    with testkit.raises(ModelSelectionUnavailable):
         watcher.select_route({"provider": "qwen", "model": "qwen-72b"})
 
 
