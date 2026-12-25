@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""First-party offline Python test runner.
-
-Supports standard-library unittest plus repository-native test functions/classes,
-async tests, parameterization, fixtures, tmp_path, monkeypatch, and capsys.
-It installs nothing, imports no third-party test framework, and fails closed on
-unknown fixtures or remaining third-party test APIs.
-"""
+"""First-party offline Python test runner; standard library only."""
 from __future__ import annotations
 
 import argparse
@@ -15,32 +9,29 @@ import importlib.util
 import inspect
 import itertools
 import json
-import os
 import sys
 import tempfile
 import traceback
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 for item in (ROOT, ROOT / "src", ROOT / "backend", ROOT / "prototypes"):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
-from scripts.native_testkit import Request, SkipTest, TempPathFactory, testkit
-
+from scripts.native_testkit import Capture, Request, SkipTest, TempPathFactory, testkit
 
 FORBIDDEN = ("import pytest", "from pytest", "pytest.", "@pytest")
 
 
 class TestContext:
-    def __init__(self, request_param=None):
+    def __init__(self):
         self.cleanups = []
         self.tmp_factory = TempPathFactory()
-        self.request = Request(request_param)
+        self.request = Request()
         self.monkeypatch = testkit.MonkeyPatch()
-        self.capsys = __import__("scripts.native_testkit", fromlist=["Capture"]).Capture()
+        self.capsys = Capture()
         self.cleanups.extend([self.monkeypatch.undo, self.tmp_factory.cleanup])
 
     def builtin(self, name):
@@ -92,18 +83,11 @@ def fixture_table(module, cls=None):
 
 def param_cases(function):
     decorators = list(getattr(function, "__native_parametrize__", []))
-    if not decorators:
-        return [{}]
     cases = [{}]
     for names, values in decorators:
         next_cases = []
         for value in values:
-            if hasattr(value, "values"):
-                values_tuple = tuple(value.values)
-            elif len(names) == 1:
-                values_tuple = (value,)
-            else:
-                values_tuple = tuple(value)
+            values_tuple = tuple(value.values) if hasattr(value, "values") else ((value,) if len(names) == 1 else tuple(value))
             if len(values_tuple) != len(names):
                 raise ValueError(f"parameter count mismatch for {function.__name__}")
             mapping = dict(zip(names, values_tuple))
@@ -115,28 +99,26 @@ def param_cases(function):
 
 def fixture_param_cases(function, fixtures):
     names = list(inspect.signature(function).parameters)
-    expanded = [{}]
+    cases = [{}]
     for name in names:
-        if name in fixtures:
-            fixture, _owner = fixtures[name]
-            params = getattr(fixture, "__native_fixture_params__", None)
-            if params:
-                expanded = [{**prior, name: value} for prior in expanded for value in params]
-    return expanded
+        if name not in fixtures:
+            continue
+        fixture, _owner = fixtures[name]
+        values = getattr(fixture, "__native_fixture_params__", None)
+        if values:
+            cases = [{**prior, name: value} for prior in cases for value in values]
+    return cases
 
 
-def resolve_arguments(function, context, fixtures, instance=None, selected=None, stack=None):
-    selected = selected or {}
+def resolve_arguments(function, context, fixtures, test_params=None, fixture_params=None, instance=None, stack=None):
+    test_params = test_params or {}
+    fixture_params = fixture_params or {}
     stack = stack or set()
-    signature = inspect.signature(function)
-    parameters = list(signature.parameters.values())
-    if instance is not None and parameters and parameters[0].name in {"self", "cls"}:
-        parameters = parameters[1:]
     kwargs = {}
-    for parameter in parameters:
+    for parameter in inspect.signature(function).parameters.values():
         name = parameter.name
-        if name in selected:
-            kwargs[name] = selected[name]
+        if name in test_params:
+            kwargs[name] = test_params[name]
             continue
         try:
             kwargs[name] = context.builtin(name)
@@ -147,34 +129,29 @@ def resolve_arguments(function, context, fixtures, instance=None, selected=None,
             if name in stack:
                 raise RuntimeError(f"fixture dependency cycle: {name}")
             fixture, owner = fixtures[name]
-            fixture_stack = set(stack)
-            fixture_stack.add(name)
-            fixture_instance = instance if owner is not None else None
-            fixture_params = getattr(fixture, "__native_fixture_params__", None)
-            param_value = selected.get(name, fixture_params[0] if fixture_params else None)
-            fixture_context = context
-            if param_value is not None:
-                old_request = context.request
-                context.request = Request(param_value)
+            fixture_target = getattr(instance, name) if owner is not None and instance is not None else fixture
+            next_stack = set(stack)
+            next_stack.add(name)
+            old_request = context.request
+            context.request = Request(fixture_params.get(name))
             try:
                 fixture_kwargs = resolve_arguments(
-                    fixture, fixture_context, fixtures, fixture_instance, selected, fixture_stack
+                    fixture_target, context, fixtures, {}, fixture_params, instance, next_stack
                 )
-                produced = fixture(**fixture_kwargs)
+                produced = fixture_target(**fixture_kwargs)
                 if inspect.isgenerator(produced):
                     value = next(produced)
-                    context.cleanups.append(lambda g=produced: next(g, None))
+                    context.cleanups.append(lambda generator=produced: next(generator, None))
                 elif inspect.isasyncgen(produced):
                     value = asyncio.run(produced.__anext__())
-                    context.cleanups.append(lambda g=produced: asyncio.run(g.__anext__()))
+                    context.cleanups.append(lambda generator=produced: asyncio.run(generator.__anext__()))
                 elif inspect.isawaitable(produced):
                     value = asyncio.run(produced)
                 else:
                     value = produced
                 kwargs[name] = value
             finally:
-                if param_value is not None:
-                    context.request = old_request
+                context.request = old_request
             continue
         if parameter.default is not inspect.Parameter.empty:
             continue
@@ -188,13 +165,15 @@ def invoke(function, kwargs):
     return function(**kwargs)
 
 
-def run_test_case(function, label, module, fixtures, instance=None, selected=None):
-    selected = selected or {}
+def run_test_case(function, label, module, fixtures, instance=None, test_params=None, fixture_params=None):
+    test_params = test_params or {}
+    fixture_params = fixture_params or {}
     skip = getattr(function, "__native_skipif__", None)
     if skip and skip[0]:
         return {"status": "SKIP", "name": label, "reason": skip[1]}
     context = TestContext()
     setup_done = False
+    target = getattr(instance, function.__name__) if instance is not None else function
     try:
         if instance is not None:
             setup = getattr(instance, "setup_method", None)
@@ -205,9 +184,9 @@ def run_test_case(function, label, module, fixtures, instance=None, selected=Non
             if set_up:
                 set_up()
             setup_done = True
-        kwargs = resolve_arguments(function, context, fixtures, instance, selected)
+        kwargs = resolve_arguments(target, context, fixtures, test_params, fixture_params, instance)
         with contextlib.redirect_stdout(context.capsys.stdout), contextlib.redirect_stderr(context.capsys.stderr):
-            invoke(function, kwargs)
+            invoke(target, kwargs)
         return {"status": "PASS", "name": label}
     except SkipTest as exc:
         return {"status": "SKIP", "name": label, "reason": str(exc)}
@@ -230,63 +209,6 @@ def run_test_case(function, label, module, fixtures, instance=None, selected=Non
                 pass
 
 
-def run_module(module, path, report):
-    suite = unittest.defaultTestLoader.loadTestsFromModule(module)
-    if suite.countTestCases():
-        result = unittest.TextTestRunner(verbosity=1).run(suite)
-        report["executed"] += result.testsRun
-        if not result.wasSuccessful():
-            report["failures"].append({"file": str(path), "kind": "unittest", "failures": len(result.failures), "errors": len(result.errors)})
-
-    fixtures = fixture_table(module)
-    module_functions = [
-        value for name, value in sorted(vars(module).items())
-        if name.startswith("test_") and inspect.isfunction(value) and not getattr(value, "__native_fixture__", False)
-    ]
-    for function in module_functions:
-        try:
-            cases = param_cases(function)
-            fixture_cases = fixture_param_cases(function, fixtures)
-            for params in cases:
-                for fixture_params in fixture_cases:
-                    selected = {**params, **fixture_params}
-                    label = f"{path.relative_to(ROOT)}::{function.__name__}[{selected}]" if selected else f"{path.relative_to(ROOT)}::{function.__name__}"
-                    outcome = run_test_case(function, label, module, fixtures, selected=selected)
-                    record_outcome(report, outcome)
-        except Exception:
-            report["failures"].append({"file": str(path), "test": function.__name__, "error": traceback.format_exc()})
-
-    for name, cls in sorted(vars(module).items()):
-        if not inspect.isclass(cls) or not name.startswith("Test") or issubclass(cls, unittest.TestCase):
-            continue
-        class_fixtures = fixture_table(module, cls)
-        setup_class = getattr(cls, "setup_class", None)
-        if setup_class:
-            setup_class()
-        try:
-            methods = [
-                value for method_name, value in sorted(vars(cls).items())
-                if method_name.startswith("test_") and inspect.isfunction(value)
-            ]
-            for method in methods:
-                try:
-                    cases = param_cases(method)
-                    fixture_cases = fixture_param_cases(method, class_fixtures)
-                    for params in cases:
-                        for fixture_params in fixture_cases:
-                            selected = {**params, **fixture_params}
-                            instance = cls()
-                            label = f"{path.relative_to(ROOT)}::{name}.{method.__name__}[{selected}]" if selected else f"{path.relative_to(ROOT)}::{name}.{method.__name__}"
-                            outcome = run_test_case(method, label, module, class_fixtures, instance, selected)
-                            record_outcome(report, outcome)
-                except Exception:
-                    report["failures"].append({"file": str(path), "class": name, "test": method.__name__, "error": traceback.format_exc()})
-        finally:
-            teardown_class = getattr(cls, "teardown_class", None)
-            if teardown_class:
-                teardown_class()
-
-
 def record_outcome(report, outcome):
     if outcome["status"] == "PASS":
         report["executed"] += 1
@@ -298,19 +220,60 @@ def record_outcome(report, outcome):
         report["failures"].append(outcome)
 
 
+def run_module(module, path, report):
+    suite = unittest.defaultTestLoader.loadTestsFromModule(module)
+    if suite.countTestCases():
+        result = unittest.TextTestRunner(verbosity=1).run(suite)
+        report["executed"] += result.testsRun
+        if not result.wasSuccessful():
+            report["failures"].append({"file": str(path.relative_to(ROOT)), "kind": "unittest", "failures": len(result.failures), "errors": len(result.errors)})
+
+    module_fixtures = fixture_table(module)
+    functions = [
+        value for name, value in sorted(vars(module).items())
+        if name.startswith("test_") and inspect.isfunction(value) and not getattr(value, "__native_fixture__", False)
+    ]
+    for function in functions:
+        try:
+            for test_params in param_cases(function):
+                for fixture_params in fixture_param_cases(function, module_fixtures):
+                    selected = {**test_params, **fixture_params}
+                    label = f"{path.relative_to(ROOT)}::{function.__name__}[{selected}]" if selected else f"{path.relative_to(ROOT)}::{function.__name__}"
+                    record_outcome(report, run_test_case(function, label, module, module_fixtures, test_params=test_params, fixture_params=fixture_params))
+        except Exception:
+            report["failures"].append({"file": str(path.relative_to(ROOT)), "test": function.__name__, "error": traceback.format_exc()})
+
+    for name, cls in sorted(vars(module).items()):
+        if not inspect.isclass(cls) or not name.startswith("Test") or issubclass(cls, unittest.TestCase):
+            continue
+        fixtures = fixture_table(module, cls)
+        setup_class = getattr(cls, "setup_class", None)
+        if setup_class:
+            setup_class()
+        try:
+            methods = [value for method_name, value in sorted(vars(cls).items()) if method_name.startswith("test_") and inspect.isfunction(value)]
+            for method in methods:
+                try:
+                    for test_params in param_cases(method):
+                        for fixture_params in fixture_param_cases(method, fixtures):
+                            selected = {**test_params, **fixture_params}
+                            instance = cls()
+                            label = f"{path.relative_to(ROOT)}::{name}.{method.__name__}[{selected}]" if selected else f"{path.relative_to(ROOT)}::{name}.{method.__name__}"
+                            record_outcome(report, run_test_case(method, label, module, fixtures, instance, test_params, fixture_params))
+                except Exception:
+                    report["failures"].append({"file": str(path.relative_to(ROOT)), "class": name, "test": method.__name__, "error": traceback.format_exc()})
+        finally:
+            teardown_class = getattr(cls, "teardown_class", None)
+            if teardown_class:
+                teardown_class()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("roots", nargs="*", default=["tests"])
     args = parser.parse_args()
     roots = [Path(value).resolve() for value in args.roots]
-    report = {
-        "status": "PASS",
-        "runner": "sovereignty-native-python",
-        "executed": 0,
-        "skipped": [],
-        "blocked": [],
-        "failures": [],
-    }
+    report = {"status": "PASS", "runner": "sovereignty-native-python", "executed": 0, "skipped": [], "blocked": [], "failures": []}
     files = []
     for root in roots:
         if not root.is_dir():
@@ -325,11 +288,9 @@ def main() -> int:
             report["blocked"].append({"file": str(path.relative_to(ROOT)), "reason": "third-party test API remains; migrate to scripts.native_testkit"})
             continue
         try:
-            module = load_module(path)
-            run_module(module, path, report)
+            run_module(load_module(path), path, report)
         except Exception:
             report["failures"].append({"file": str(path.relative_to(ROOT)), "error": traceback.format_exc()})
-
     if report["blocked"] or report["failures"] or report["executed"] == 0:
         report["status"] = "FAIL" if report["failures"] else "BLOCKED"
     print(json.dumps(report, indent=2))
