@@ -36,6 +36,8 @@ CODE_PATTERNS = [
     (re.compile(r"@testing-library/(?:react|jest-dom)|@types/jest", re.I), "Testing Library/Jest package"),
     (re.compile(r"(^|[\s"'])jest([\s"']|$)|jest\.config|jest\.setup", re.I), "Jest runner/config"),
     (re.compile(r"REACT_APP_[A-Z0-9_]+|react-scripts\s+start|localhost:3000", re.I), "React dev-server configuration"),
+    (re.compile(r'"(?:react|react-dom|react-scripts|jest|@testing-library/react|@testing-library/jest-dom|@types/jest)"\s*:', re.I), "Forbidden manifest dependency"),
+    (re.compile(r'"node_modules/(?:react|react-dom|react-scripts|jest|@testing-library/react|@testing-library/jest-dom|@types/jest)"', re.I), "Forbidden lockfile package"),
 ]
 DOC_TERMS = re.compile(r"\bReact\b|\.tsx\b|\.jsx\b|\bJest\b|@testing-library", re.I)
 DOC_ARCHIVE_MARKERS = re.compile(r"legacy|archived|archive-only|historical|not active runtime|prohibited|owner-denied", re.I)
