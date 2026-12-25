@@ -1,8 +1,7 @@
 import json
 from pathlib import Path
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.i008_transparency import (
     I008Violation,
     authorize_action,
@@ -54,19 +53,19 @@ def test_option_set_contract_accepts_complete_option():
 def test_option_set_contract_rejects_missing_risk_reward_fields():
     option = valid_options()
     del option["options"][0]["risks"]
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         validate_option_set(option, SCHEMA)
 
 
 def test_option_set_contract_rejects_empty_analysis():
     option = valid_options()
     option["options"][0]["risks"] = []
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         validate_option_set(option, SCHEMA)
 
 
 def test_declaration_requires_valid_decision_class():
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         declaration("MAYBE")
 
 
@@ -83,7 +82,7 @@ def test_authorization_requires_option_set_and_records_pre_action_evidence():
 
 def test_authorization_fails_closed_without_declaration():
     _, evidence, incident, alert, _, _ = sinks()
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         authorize_action(
             declaration=None, option_set=valid_options(), selected_option_id="deploy",
             option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=evidence,
@@ -93,7 +92,7 @@ def test_authorization_fails_closed_without_declaration():
 
 def test_authorization_fails_closed_without_option_set():
     _, evidence, incident, alert, _, _ = sinks()
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         authorize_action(
             declaration=declaration(), option_set=None, selected_option_id="deploy",
             option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=evidence,
@@ -107,7 +106,7 @@ def test_authorization_fails_closed_when_evidence_write_fails():
     def fail(_):
         raise RuntimeError("ledger unavailable")
 
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         authorize_action(
             declaration=declaration(), option_set=valid_options(), selected_option_id="deploy",
             option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=fail,
