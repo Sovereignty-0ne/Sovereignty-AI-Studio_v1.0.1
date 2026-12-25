@@ -1,3 +1,4 @@
+<!-- HISTORICAL ARCHIVE: legacy React implementation summary; not active runtime. -->
 # Live Alerts Implementation Summary
 
 ## ✅ Completed Features
