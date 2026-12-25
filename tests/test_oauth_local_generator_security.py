@@ -11,8 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
+from scripts.native_testkit import testkit
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "oauth_local_generator.py"
 spec = importlib.util.spec_from_file_location("oauth_local_generator", SCRIPT)
 assert spec is not None and spec.loader is not None
@@ -46,7 +45,7 @@ class TestDeterministicKeyIds:
         assert module.derive_kid(b"a" * 32) != module.derive_kid(b"b" * 32)
 
 
-@pytest.mark.skipif(platform.system() == "Windows", reason="POSIX permissions unavailable")
+@testkit.mark.skipif(platform.system() == "Windows", reason="POSIX permissions unavailable")
 class TestRestrictivePermissions:
     def test_generated_files_and_directory_are_private(self, tmp_path: Path) -> None:
         output_dir = tmp_path / "credentials"
@@ -63,7 +62,7 @@ class TestExclusiveFileCreation:
         path = tmp_path / "credentials.json"
         path.write_text("original\n", encoding="utf-8")
 
-        with pytest.raises(FileExistsError):
+        with testkit.raises(FileExistsError):
             module.write_json_exclusive(path, {"replacement": True}, 0o600)
 
         assert path.read_text(encoding="utf-8") == "original\n"
@@ -72,7 +71,7 @@ class TestExclusiveFileCreation:
         path = tmp_path / "signing.pem"
         path.write_bytes(b"original")
 
-        with pytest.raises(FileExistsError):
+        with testkit.raises(FileExistsError):
             module.write_pem_exclusive(path, b"replacement", 0o600)
 
         assert path.read_bytes() == b"original"
