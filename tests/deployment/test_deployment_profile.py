@@ -4,8 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 
-import pytest
-
+from scripts.native_testkit import testkit
 from src.deployment import deployment_profile as module
 from src.deployment.deployment_profile import (
     DeploymentProfile,
@@ -155,22 +154,22 @@ def test_state_and_evidence_normalized_collision_is_rejected():
 
 
 def test_invalid_profile_type_is_rejected():
-    with pytest.raises(ValidationError):
+    with testkit.raises(ValidationError):
         make_profile(profile_type="invalid")
 
 
 def test_short_owner_reference_is_rejected():
-    with pytest.raises(ValidationError):
+    with testkit.raises(ValidationError):
         make_profile(owner_ref="short")
 
 
 def test_email_like_owner_reference_is_rejected():
-    with pytest.raises(ValidationError):
+    with testkit.raises(ValidationError):
         make_profile(owner_ref="owner@example")
 
 
 def test_missing_branch_is_rejected():
-    with pytest.raises(ValidationError):
+    with testkit.raises(ValidationError):
         make_profile(production_branch="")
 
 
@@ -204,7 +203,7 @@ def test_save_profile_creates_parent_directories(tmp_path: Path):
 
 
 def test_save_profile_rejects_wrong_type(tmp_path: Path):
-    with pytest.raises(ValidationError):
+    with testkit.raises(ValidationError):
         save_profile(object(), tmp_path / "profile.json")  # type: ignore[arg-type]
 
 
