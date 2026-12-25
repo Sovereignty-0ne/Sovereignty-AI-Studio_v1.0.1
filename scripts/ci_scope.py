@@ -35,8 +35,6 @@ FULL_PATHS = {
 }
 
 EXCLUDED_PREFIXES = {
-    "external/",
-    "vendor/",
 }
 
 PYTHON_SUFFIXES = {".py", ".pyi"}
