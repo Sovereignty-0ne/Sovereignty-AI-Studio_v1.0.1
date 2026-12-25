@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
+from scripts.native_testkit import testkit
 from local_governance.issue_suggestions import IssueSuggestionStore
 
 
@@ -68,5 +67,5 @@ def test_invalid_decision_is_rejected(tmp_path):
     store = IssueSuggestionStore(tmp_path / "suggestions.jsonl")
     suggestion = observe(store)
 
-    with pytest.raises(ValueError):
+    with testkit.raises(ValueError):
         store.decide(suggestion["suggestion_id"], "AUTO_FIX")
