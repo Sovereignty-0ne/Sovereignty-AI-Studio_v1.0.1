@@ -7,7 +7,7 @@ the update_user_status service function, and model field verification.
 """
 import os
 import sys
-import pytest
+from scripts.native_testkit import testkit
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -37,7 +37,7 @@ class TestUserStatusEnum:
         assert UserStatus.offline == "offline"
 
     def test_invalid_status_rejected(self):
-        with pytest.raises(ValueError):
+        with testkit.raises(ValueError):
             UserStatus("busy")
 
 
@@ -55,7 +55,7 @@ class TestUserStatusUpdateSchema:
         assert obj.status == UserStatus.online
 
     def test_invalid_status(self):
-        with pytest.raises(ValueError):
+        with testkit.raises(ValueError):
             UserStatusUpdate(status="invisible")
 
 
@@ -114,7 +114,7 @@ from app.services.user_service import update_user_status
 from app.core.security import get_password_hash
 
 
-@pytest.fixture()
+@testkit.fixture()
 def db_session():
     """Create a real in-memory SQLite database session for each test."""
     engine = create_engine("sqlite:///:memory:")
@@ -136,7 +136,7 @@ def db_session():
     engine.dispose()
 
 
-@pytest.fixture()
+@testkit.fixture()
 def sample_user(db_session):
     """Insert a real user row into the test database."""
     user = UserModel(
