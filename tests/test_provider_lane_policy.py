@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.authorization_proof import issue_gate_authorization_proof, verify_gate_authorization_proof
 from backend.policy.provider_lane_policy import (
     ProviderLane, ProviderLaneDenied, ProviderLaneRegistry, authorize_provider_dispatch,
@@ -37,7 +36,7 @@ def test_exact_provider_and_operation_scope_allows_dispatch():
 
 
 def test_provider_scope_does_not_transfer_to_another_lane():
-    with pytest.raises(ProviderLaneDenied):
+    with testkit.raises(ProviderLaneDenied):
         authorize_provider_dispatch(
             claims(("provider:xai", "operation:generate")),
             provider_id="anthropic",
@@ -45,38 +44,38 @@ def test_provider_scope_does_not_transfer_to_another_lane():
 
 
 def test_missing_operation_scope_denies():
-    with pytest.raises(ProviderLaneDenied):
+    with testkit.raises(ProviderLaneDenied):
         authorize_provider_dispatch(
             claims(("provider:xai",)), provider_id="xai",
         )
 
 
 def test_wildcard_provider_scope_is_not_authority():
-    with pytest.raises(ProviderLaneDenied):
+    with testkit.raises(ProviderLaneDenied):
         authorize_provider_dispatch(
             claims(("provider:*", "operation:generate")), provider_id="xai",
         )
 
 
 def test_registry_rejects_duplicate_provider_identity():
-    with pytest.raises(ValueError, match="duplicate"):
+    with testkit.raises(ValueError, match="duplicate"):
         ProviderLaneRegistry((lane(), lane("XAI")))
 
 
 def test_registry_rejects_disabled_provider():
     registry = ProviderLaneRegistry((lane(enabled=False),))
-    with pytest.raises(ProviderLaneDenied, match="disabled"):
+    with testkit.raises(ProviderLaneDenied, match="disabled"):
         registry.get("xai")
 
 
 def test_registry_rejects_unknown_provider():
     registry = ProviderLaneRegistry((lane(),))
-    with pytest.raises(ProviderLaneDenied, match="unknown"):
+    with testkit.raises(ProviderLaneDenied, match="unknown"):
         registry.get("duckai")
 
 
 def test_lane_rejects_empty_data_class_or_operation():
-    with pytest.raises(ValueError):
+    with testkit.raises(ValueError):
         ProviderLane(
             provider_id="bad", enabled=True, connector_type="api",
             credential_ref="secret://bad", model_id="model",
