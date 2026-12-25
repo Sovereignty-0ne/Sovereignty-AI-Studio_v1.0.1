@@ -2,8 +2,7 @@
 Tests for helpers module.
 """
 
-import pytest
-
+from scripts.native_testkit import testkit
 from helpers.json_helpers import (
     safe_json_loads,
     safe_json_dumps,
@@ -48,7 +47,7 @@ class TestJSONHelpers:
         assert result == {"test": "data"}
 
     def test_json_to_dict_invalid(self):
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             json_to_dict("not json")
 
     def test_dict_to_json(self):
@@ -120,7 +119,7 @@ class TestValidationHelpers:
         assert result == "ai_chat"
 
     def test_validate_message_type_invalid(self):
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             validate_message_type("invalid_type")
 
     def test_validate_session_id_valid(self):
@@ -128,10 +127,10 @@ class TestValidationHelpers:
         assert result == "session-123"
 
     def test_validate_session_id_invalid(self):
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             validate_session_id("")
 
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             validate_session_id("invalid@session")
 
     def test_validate_agent_name_valid(self):
@@ -139,10 +138,10 @@ class TestValidationHelpers:
         assert result == "claude"
 
     def test_validate_agent_name_invalid(self):
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             validate_agent_name("")
 
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             validate_agent_name("invalid agent name with spaces")
 
     def test_sanitize_input(self):
@@ -155,7 +154,7 @@ class TestValidationHelpers:
         assert result == "Helloworld"
 
         # Test input too long
-        with pytest.raises(ValidationError):
+        with testkit.raises(ValidationError):
             sanitize_input("x" * 100001)
 
 
@@ -184,4 +183,4 @@ class TestTimeHelpers:
 
 
 if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+    testkit.main([__file__, "-v"])
