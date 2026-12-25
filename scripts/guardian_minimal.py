@@ -250,7 +250,7 @@ def match_policy_patterns(path: Path, policy: Dict[str, Any]) -> List[Dict[str, 
                 out.append({"family": family, "pattern": str(pattern), "source": "PLATFORM.forbidden_active_patterns"})
                 break
 
-    if r.startswith(".github/workflows/") and re.search(r"^\s*(?:-\s*)?uses\s*:\s*(?!\./|docker://)", source, re.MULTILINE):
+    if r.startswith(".github/workflows/") and re.search(r"^\s*(?:-\s*)?uses\s*:\s*(?!\./)", source, re.MULTILINE):
         out.append({"family": "third_party_actions", "pattern": "workflow uses directive", "source": "Guardian.workflow_scan"})
 
     semantic_patterns = {
