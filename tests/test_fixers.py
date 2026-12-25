@@ -3,7 +3,7 @@ Tests for fixers module.
 """
 
 import asyncio
-import pytest
+from scripts.native_testkit import testkit
 from pathlib import Path
 import tempfile
 import shutil
@@ -82,7 +82,7 @@ class TestModelFixer:
 
     def test_fix_model_selection_no_match(self):
         fixer = ModelFixer()
-        with pytest.raises(AIModelError):
+        with testkit.raises(AIModelError):
             fixer.fix_model_selection("unknown-model", [])
 
     def test_mark_model_failed(self):
@@ -105,7 +105,7 @@ class TestModelFixer:
 
     def test_fix_model_name_invalid(self):
         fixer = ModelFixer()
-        with pytest.raises(AIModelError):
+        with testkit.raises(AIModelError):
             fixer.fix_model_name("@@@")
 
     def test_get_model_family(self):
@@ -131,7 +131,7 @@ class TestModelFixer:
 class TestDatabaseFixer:
     """Test database fixer."""
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_rebuild_database(self):
         # Create temporary database
         temp_dir = Path(tempfile.mkdtemp())
@@ -170,4 +170,4 @@ class TestDatabaseFixer:
 
 
 if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+    testkit.main([__file__, "-v"])
