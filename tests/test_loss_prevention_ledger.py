@@ -3,8 +3,7 @@ from __future__ import annotations
 import json
 import os
 
-import pytest
-
+from scripts.native_testkit import testkit
 from app.services.loss_prevention import (
     LossPreventionLedger,
     LossPreventionLedgerError,
@@ -90,7 +89,7 @@ def test_content_bearing_fields_are_rejected(tmp_path):
         ),
         "prompt": "must never be retained",
     }
-    with pytest.raises(ValueError, match="content-bearing"):
+    with testkit.raises(ValueError, match="content-bearing"):
         ledger.append(event)
 
 
@@ -111,7 +110,7 @@ def test_chain_detects_modified_record(tmp_path):
     document = json.loads(path.read_text().splitlines()[0])
     document["output_tokens"] = 999
     path.write_text(json.dumps(document, sort_keys=True, separators=(",", ":")) + "\n")
-    with pytest.raises(LossPreventionLedgerError):
+    with testkit.raises(LossPreventionLedgerError):
         ledger.metrics()
 
 
@@ -121,7 +120,7 @@ def test_symlink_ledger_path_is_rejected(tmp_path):
     link = tmp_path / "linked.jsonl"
     link.symlink_to(target)
     ledger = LossPreventionLedger(link)
-    with pytest.raises(LossPreventionLedgerError, match="symlink"):
+    with testkit.raises(LossPreventionLedgerError, match="symlink"):
         ledger.verify_chain()
 
 
