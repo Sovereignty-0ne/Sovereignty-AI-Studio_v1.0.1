@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import tempfile
+import unittest
 from pathlib import Path
 
 from blake3 import blake3
@@ -22,44 +24,54 @@ class HmacRoot:
         return hmac.compare_digest(self.sign(payload), signature)
 
 
-def test_binding_manifest_appends_separate_signed_blake3_scar_event(tmp_path: Path):
-    manifest = {
-        "manifest_version": "1.0.0",
-        "owner": "Appel420",
-        "repositories": [
-            {
-                "repository": "Sovereignty-0ne/Genesis",
-                "branch": "integration/genesis-envelope-v2-20261209",
-                "commit": "a" * 40,
-                "pull_request": 13,
-                "pull_request_state": "OPEN_DRAFT",
-            }
-        ],
-        "dependency_edges": [{"from": "Genesis", "to": "GateOne"}],
-        "governance": {
-            "merge_state": "NOT_AUTHORIZED",
-            "deployment_state": "NOT_DEPLOYED",
-        },
-    }
-    manifest_path = tmp_path / "binding-manifest.json"
-    manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
-    canonical = json.dumps(
-        manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
-    expected_digest = blake3(canonical).hexdigest(length=64)
+class BindingManifestAttestationTests(unittest.TestCase):
+    def setUp(self):
+        self._temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temporary.cleanup)
+        self.tmp_path = Path(self._temporary.name)
 
-    digest, sequence = attest_binding_manifest(
-        manifest_path,
-        owner_identity="owner:device",
-        root_provider=HmacRoot(),
-        ledger_path=tmp_path / "scar" / "binding.jsonl",
-    )
+    def test_binding_manifest_appends_separate_signed_blake3_scar_event(self):
+        manifest = {
+            "manifest_version": "1.0.0",
+            "owner": "Appel420",
+            "repositories": [
+                {
+                    "repository": "Sovereignty-0ne/Genesis",
+                    "branch": "integration/genesis-envelope-v2-20261209",
+                    "commit": "a" * 40,
+                    "pull_request": 13,
+                    "pull_request_state": "OPEN_DRAFT",
+                }
+            ],
+            "dependency_edges": [{"from": "Genesis", "to": "GateOne"}],
+            "governance": {
+                "merge_state": "NOT_AUTHORIZED",
+                "deployment_state": "NOT_DEPLOYED",
+            },
+        }
+        manifest_path = self.tmp_path / "binding-manifest.json"
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
+        canonical = json.dumps(
+            manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        expected_digest = blake3(canonical).hexdigest(length=64)
 
-    assert digest == expected_digest
-    assert sequence == 0
-    rows = [json.loads(line) for line in (tmp_path / "scar" / "binding.jsonl").read_text().splitlines()]
-    assert len(rows) == 1
-    assert rows[0]["document"]["metadata"]["manifest_digest"] == expected_digest
-    assert rows[0]["document"]["metadata"]["manifest_digest_algorithm"] == "BLAKE3-512"
-    assert rows[0]["record_version"] == 2
-    assert rows[0]["hash_algorithm"] == "BLAKE3-512"
+        digest, sequence = attest_binding_manifest(
+            manifest_path,
+            owner_identity="owner:device",
+            root_provider=HmacRoot(),
+            ledger_path=self.tmp_path / "scar" / "binding.jsonl",
+        )
+
+        self.assertEqual(digest, expected_digest)
+        self.assertEqual(sequence, 0)
+        rows = [json.loads(line) for line in (self.tmp_path / "scar" / "binding.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["document"]["metadata"]["manifest_digest"], expected_digest)
+        self.assertEqual(rows[0]["document"]["metadata"]["manifest_digest_algorithm"], "BLAKE3-512")
+        self.assertEqual(rows[0]["record_version"], 2)
+        self.assertEqual(rows[0]["hash_algorithm"], "BLAKE3-512")
+
+
+if __name__ == "__main__":
+    unittest.main()
