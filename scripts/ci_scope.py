@@ -10,7 +10,6 @@ FULL_PATHS = {
     ".github/workflows/",
     ".github/actions/",
     "pyproject.toml",
-    "pytest.ini",
     "tox.ini",
     "setup.py",
     "setup.cfg",
