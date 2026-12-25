@@ -1,3 +1,5 @@
+STATUS: Native HTML/CSS/JavaScript UI is active. Legacy React references below are historical only and are not active runtime.
+
 ======================================================================
 REPOSITORY MAINTENANCE REPORT
 ======================================================================
