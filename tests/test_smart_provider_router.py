@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import hashlib
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
 from backend.coordination.dual_gate_path import EvidenceAppendReceipt
 from sovereign_core.heavy_judge import HeavyJudge
@@ -141,7 +140,7 @@ def test_router_releases_only_after_composed_judge_and_both_gates():
     assert events[-1]["what"] == "OUTENV_RELEASE_AUTHORIZED"
 
 
-@pytest.mark.parametrize("model_action", ["REWRITE", "COUNCIL", "YANK"])
+@testkit.mark.parametrize("model_action", ["REWRITE", "COUNCIL", "YANK"])
 def test_composed_judge_escalation_never_releases_output(model_action):
     router, events = make_router(model_action=model_action)
     result = invoke(router, evidence=events.append)
@@ -163,7 +162,7 @@ def test_behavioral_yank_overrides_model_pass():
 
 def test_invalid_gate_proof_blocks_provider_execution():
     router, _events = make_router()
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         invoke(router, proof="invalid.proof")
 
 
@@ -173,12 +172,12 @@ def test_missing_council_lane_blocks_release():
         "action": "PASS",
         "votes": {"grok": "PASS"},
     }
-    with pytest.raises(RuntimeError, match="three lanes"):
+    with testkit.raises(RuntimeError, match="three lanes"):
         invoke(router)
 
 
 def test_router_rejects_legacy_non_composed_judge():
-    with pytest.raises(TypeError, match="ComposedHeavyJudge"):
+    with testkit.raises(TypeError, match="ComposedHeavyJudge"):
         SmartProviderRouter(
             TokenManager(),
             council_adapter=lambda _payload: council(),
@@ -202,7 +201,7 @@ def test_judge_unavailable_is_explicit_hold_not_provider_fallback():
 
 def test_router_rejects_provider_as_its_own_judge():
     router, _events = make_router(judge_provider_id="xai")
-    with pytest.raises(RuntimeError, match="cannot judge its own"):
+    with testkit.raises(RuntimeError, match="cannot judge its own"):
         invoke(router)
 
 
@@ -212,5 +211,5 @@ def test_release_evidence_failure_blocks_output():
     def broken(_event):
         raise OSError("evidence store unavailable")
 
-    with pytest.raises(RuntimeError, match="release evidence"):
+    with testkit.raises(RuntimeError, match="release evidence"):
         invoke(router, evidence=broken)
