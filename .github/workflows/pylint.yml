@@ -1,45 +1,37 @@
-name: Pylint
+name: Native Python Policy Verification
 
 on:
   workflow_dispatch:
-  push:
-    branches: [Collaboration, main, Claude, GPT/Codex, ara-hardened, copilot/main, duckAI, devassist420]
-  pull_request:
-    branches: [Collaboration, main, Claude, GPT/Codex, ara-hardened, copilot/main, duckAI, devassist420]
-
-concurrency:
-  group: pylint-${{ github.ref }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Pylint (manual)
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.12','3.13']
+  native-verification:
+    name: Owner-controlled native verification
+    runs-on: [self-hosted, linux, ARM64]
     steps:
-      - name: Checkout repository without external actions
+      - name: Checkout with native Git
         env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
+          GH_TOKEN: \${{ github.token }}
         run: |
           set -Eeuo pipefail
-          git init .
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          auth="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic ${auth}" fetch --depth=1 origin "${GITHUB_SHA}"
+          cd "$GITHUB_WORKSPACE"
+          git init
+          git remote remove origin 2>/dev/null || true
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
-          # The authorization header is scoped to this fetch invocation via git -c; it is not persisted.
-      - name: Startup
+      - name: Run no-fly guard
         run: |
-          echo "event=${GITHUB_EVENT_NAME}"
-          echo "ref=${GITHUB_REF}"
-          echo "sha=${GITHUB_SHA}"
-          echo "STARTUP=PASS"
-      - name: Verify Python runtime
-        run: python --version
+          set -Eeuo pipefail
+          python3 guard/sovereign-guard.py .
+      - name: Compile Python
+        run: |
+          set -Eeuo pipefail
+          python3 -m compileall -q scripts backend tests
+      - name: Run native test migration gate
+        run: |
+          set -Eeuo pipefail
+          python3 scripts/native_test_runner.py tests
