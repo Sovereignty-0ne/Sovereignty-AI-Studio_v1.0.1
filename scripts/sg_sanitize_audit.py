@@ -133,16 +133,18 @@ def scan_findings(path: Path) -> List[Dict[str, str]]:
     }
     if r in literal_exemptions:
         return []
+
     text = read_text(path)
     if path.suffix.lower() in {".md", ".txt", ".mmd"}:
         header = "\n".join(text.splitlines()[:12])
         if re.search(r"legacy|archived|archive-only|historical|not active runtime|owner-denied", header, re.IGNORECASE):
             return []
+
     haystack = text + "\n" + r
     findings: List[Dict[str, str]] = []
     for kind, patterns in DIRTY_PATTERNS.items():
         for pattern in patterns:
-            if re.search(pattern, haystack, re.IGNORECASE):
+            if re.search(pattern, haystack, re.IGNORECASE | re.MULTILINE):
                 findings.append({"kind": kind, "pattern": pattern})
                 break
     return findings
