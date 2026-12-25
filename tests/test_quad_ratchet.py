@@ -11,7 +11,7 @@ Covers:
 """
 
 import base64
-import pytest
+from scripts.native_testkit import testkit
 from sovereignty_ai.ratchet.merkle import MerkleTree, MerkleProof
 from sovereignty_ai.ratchet.quad_ratchet import (
     QuadRatchetSession,
@@ -71,7 +71,7 @@ class TestMerkleTree:
     def test_proof_out_of_range(self):
         tree = MerkleTree()
         tree.append(b"x")
-        with pytest.raises(IndexError):
+        with testkit.raises(IndexError):
             tree.proof(5)
 
 
@@ -88,13 +88,13 @@ class TestSealUnseal:
         key = b"\x42" * 32
         bad = b"\x00" * 32
         blob = seal(key, b"data")
-        with pytest.raises(Exception):
+        with testkit.raises(Exception):
             unseal(bad, blob)
 
     def test_aad_mismatch_fails(self):
         key = b"\x42" * 32
         blob = seal(key, b"data", aad=b"ctx")
-        with pytest.raises(Exception):
+        with testkit.raises(Exception):
             unseal(key, blob, aad=b"wrong")
 
 
@@ -129,7 +129,7 @@ class TestQuadRatchetSession:
         blob, _ = s1.encrypt_text("secret")
 
         s2 = QuadRatchetSession()
-        with pytest.raises(Exception):
+        with testkit.raises(Exception):
             s2.decrypt_text(blob)
 
     def test_kdf_chain_advances(self):
@@ -217,7 +217,7 @@ class TestCopperTagFlipE2E:
     3. Query decrypts only for the session owner
     """
 
-    @pytest.fixture(params=["chroma", "pinecone", "qdrant"])
+    @testkit.fixture(params=["chroma", "pinecone", "qdrant"])
     def rag(self, request):
         session = QuadRatchetSession()
         if request.param == "chroma":
