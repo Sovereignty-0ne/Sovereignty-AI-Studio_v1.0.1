@@ -2,14 +2,13 @@
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import pytest
-
+from scripts.native_testkit import testkit
 from app.api.v1.endpoints import provenance, voice
 from app.services.local_stt_service import local_stt_service
 from app.services.voice_interaction_service import voice_interaction_service
 
 
-@pytest.fixture
+@testkit.fixture
 def client():
     for session in voice_interaction_service.list_sessions():
         voice_interaction_service.end_session(session["session_id"])
