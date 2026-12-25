@@ -2,8 +2,7 @@
 
 import tempfile
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.app.services.local_stt_service import LocalSTTService
 from backend.app.services.voice_collaboration_service import VoiceCollaborationService
 
@@ -16,7 +15,7 @@ class TestVoiceCollaborationService:
             goal="Add secure voice collaboration",
             acceptance_criteria=["Keep execution approval-gated"],
             agent_id="copilot",
-            tests_required=["pytest tests/test_voice_collaboration.py"],
+            tests_required=["testkit tests/test_voice_collaboration.py"],
             allowed_paths=["backend/app/services/"],
         )
 
@@ -30,13 +29,13 @@ class TestVoiceCollaborationService:
         assert loaded["pending_approval"] is None
 
     def test_progress_rejects_out_of_scope_files(self):
-        with pytest.raises(ValueError, match="approved task scope"):
+        with testkit.raises(ValueError, match="approved task scope"):
             self.service.report_progress(
                 self.task["task_id"], ["DevAssist420SGHv119.html"], [], "Review changes"
             )
 
     def test_execution_requires_matching_request(self):
-        with pytest.raises(ValueError, match="No matching approval"):
+        with testkit.raises(ValueError, match="No matching approval"):
             self.service.approve(self.task["task_id"], "execution")
 
         requested = self.service.request_approval(
@@ -47,7 +46,7 @@ class TestVoiceCollaborationService:
         assert approved["status"] == "approved"
         assert approved["pending_approval"] is None
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_default_collaboration_does_not_contact_remote_agent(self, monkeypatch):
         monkeypatch.delenv("VOICE_COLLAB_ALLOW_REMOTE_AGENT", raising=False)
         result = await self.service.collaborate(self.task["task_id"], "Please propose the change")
