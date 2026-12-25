@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.app.services.providers import (
     anthropic_provider,
     openai_provider,
@@ -36,7 +35,7 @@ class FakeAsyncClient:
         return FakeResponse(self.response)
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_openai_catalog_uses_latest_provider_created_chat_model(monkeypatch):
     client = FakeAsyncClient(response={"data": [
         {"id": "gpt-model-old", "created": 100, "owned_by": "openai"},
@@ -52,7 +51,7 @@ async def test_openai_catalog_uses_latest_provider_created_chat_model(monkeypatc
     assert client.calls[0][0] == "https://api.openai.com/v1/models"
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_anthropic_catalog_uses_provider_newest_first_active_model(monkeypatch):
     client = FakeAsyncClient(response={
         "data": [
@@ -72,7 +71,7 @@ async def test_anthropic_catalog_uses_provider_newest_first_active_model(monkeyp
     assert client.calls[0][1]["params"] == {"limit": 1000, "lifecycle": "active"}
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_xai_catalog_selects_latest_text_capable_grok_model(monkeypatch):
     client = FakeAsyncClient(response={"data": [
         {"id": "grok-model-old", "created": 100, "input_modalities": ["text"], "output_modalities": ["text"]},
