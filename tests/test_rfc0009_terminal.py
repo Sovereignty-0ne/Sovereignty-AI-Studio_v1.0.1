@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 
-import pytest
-
+from scripts.native_testkit import testkit
 from rfc0009 import ValidationError
 from rfc0009.validators import validate_terminal_resolution
 
@@ -16,7 +15,7 @@ class TransitionRecord:
 def test_incomplete_execution_requires_marker():
     records = [TransitionRecord(1, "INITIALIZED", "RUNNING")]
 
-    with pytest.raises(
+    with testkit.raises(
         ValidationError,
         match="execution incomplete without explicit incomplete marker",
     ):
