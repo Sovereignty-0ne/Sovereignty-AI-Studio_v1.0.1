@@ -1,3 +1,5 @@
+ARCHIVED HISTORICAL DESIGN MATERIAL — NON-EXECUTABLE. The React/TypeScript scaffold examples below are rejected and are not part of the active Sovereignty runtime.
+
 Below is a production-ready repository scaffold for your EDAIL Secure AI Playground (SAP). It’s opinionated (TypeScript end-to-end), enforces isolation, signs every interaction, and leaves clean extension points for PQC and multi-model routing.
 
 ⸻
