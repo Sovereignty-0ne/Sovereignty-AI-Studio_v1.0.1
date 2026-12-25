@@ -4,8 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-import pytest
-
+from scripts.native_testkit import testkit
 from ai_core.model_registry import RegistryValidationError, ModelRegistryDocument
 from bridge.watcher_adapter import WatcherAdapter
 from sovereign.scar.ledger import EventClass, SCARActor, SCARLedger
@@ -142,7 +141,7 @@ def test_inference_lifecycle_is_recorded_without_message_content():
 
 def test_scar_record_failure_blocks_selection():
     watcher, _ = make_watcher(FakeScar(fail_on="MODEL_SELECTED"))
-    with pytest.raises(ModelRoutingDenied, match="SCAR.record failed"):
+    with testkit.raises(ModelRoutingDenied, match="SCAR.record failed"):
         watcher.select_model(route_request())
 
 
@@ -150,7 +149,7 @@ def test_non_durable_scar_blocks_routing():
     scar = FakeScar()
     scar.durable = False
     watcher, _ = make_watcher(scar)
-    with pytest.raises(ModelRoutingDenied, match="not verified durable"):
+    with testkit.raises(ModelRoutingDenied, match="not verified durable"):
         watcher.select_model(route_request())
 
 
@@ -166,7 +165,7 @@ def test_bridge_adapter_records_before_inference():
 def test_registry_rejects_duplicate_model_identity():
     document = registry()
     document["models"].append(dict(document["models"][0]))
-    with pytest.raises(RegistryValidationError, match="duplicate"):
+    with testkit.raises(RegistryValidationError, match="duplicate"):
         ModelRegistryDocument.parse(document)
 
 
@@ -187,6 +186,6 @@ def test_canonical_scar_record_adapter_calls_append_event():
 def test_bad_latency_is_rejected_before_recording():
     watcher, scar = make_watcher()
     count = len(scar.calls)
-    with pytest.raises(ModelRoutingDenied, match="finite and non-negative"):
+    with testkit.raises(ModelRoutingDenied, match="finite and non-negative"):
         watcher.record_response_completed("unit-model-01", "req-bad", float("nan"))
     assert len(scar.calls) == count
