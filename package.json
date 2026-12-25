@@ -17,7 +17,8 @@
     "test:company-pipes": "node --test tests/test_isolated_company_pipes.js",
     "test:identity-core": "node tests/test_sovereign_identity_core.js",
     "test:scar-runtime": "node tests/test_integration_pipeline.js",
-    "test:ulpa": "node tests/test_ulpa.js"
+    "test:ulpa": "node tests/test_ulpa.js",
+    "policy:verify": "python3 guard/sovereign-guard.py . && python3 scripts/guardian_minimal.py && python3 scripts/sg_sanitize_audit.py"
   },
   "engines": {
     "node": ">=24.0.0"
