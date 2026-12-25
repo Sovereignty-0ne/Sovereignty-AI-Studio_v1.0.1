@@ -4,8 +4,7 @@ Uses lightweight protocol-compliant test transports instead of mocks.
 """
 import json
 
-import pytest
-
+from scripts.native_testkit import testkit
 import bridge
 
 
@@ -46,7 +45,7 @@ class ServerHandle:
         self.waited = True
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_broadcast_ai_response_excludes_origin():
     srv = bridge.BridgeServer()
     sender = WSTransport()
@@ -65,7 +64,7 @@ async def test_broadcast_ai_response_excludes_origin():
     assert payload["hash"] == bridge.sha256("hello")
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_ai_chat_withholds_output_until_governed_chain_is_connected(monkeypatch):
     srv = bridge.BridgeServer()
     ws = WSTransport()
@@ -86,7 +85,7 @@ async def test_ai_chat_withholds_output_until_governed_chain_is_connected(monkey
     assert payload["escrow_required"] is True
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_stop_closes_clients_and_server():
     srv = bridge.BridgeServer()
     ws1 = WSTransport()
@@ -104,7 +103,7 @@ async def test_stop_closes_clients_and_server():
     assert srv._server.waited is True
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_local_provider_failure_does_not_attempt_http_fallback(monkeypatch):
     from ai_core import sovereign_bridge as sovereign_module
 
@@ -127,7 +126,7 @@ def test_default_sovereign_provider_order_is_local_only(monkeypatch):
     assert sovereign_module._DEFAULT_ORDER == ["local_gguf"]
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_local_bridge_is_cached_and_inference_readiness_is_truthful(monkeypatch):
     from ai_core import sovereign_bridge as sovereign_module
 
