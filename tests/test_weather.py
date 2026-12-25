@@ -1,7 +1,7 @@
-import pytest
+from scripts.native_testkit import testkit
 from weather_dashboard import app
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_weather_endpoint():
     test_client = app.test_client()
     response = await test_client.get('/api/weather?city=London')
