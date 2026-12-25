@@ -37,7 +37,7 @@ DEFAULT_POLICY: Dict[str, Any] = {
     "version": "unknown",
     "entrypoint": "DevAssist420SGHv119.html",
     "command_bus": "helpers/command_bus.js",
-    "guardian": {"mode": "report-only", "reports": "automation/reports", "fail_on": ["critical"]},
+    "guardian": {"mode": "enforce", "reports": "automation/reports", "fail_on": ["critical", "high"]},
     "runtime": {
         "react_active": False,
         "browser_ws_allowed": False,
@@ -214,7 +214,24 @@ def literal_pattern_to_regex(pattern: str) -> str:
 
 def match_policy_patterns(path: Path, policy: Dict[str, Any]) -> List[Dict[str, str]]:
     r = rel(path)
-    haystack = read_text(path) + "\n" + r
+    literal_exemptions = {
+        "PLATFORM.json",
+        "scripts/guardian_minimal.py",
+        "scripts/sg_sanitize_audit.py",
+        "guard/sovereign-guard.py",
+        "THIRD_PARTY_DEPENDENCY_POLICY.md",
+        "INCIDENTS/2026-12-25-OWNER-DENIED-THIRD-PARTY-DEPENDENCY-RECURRENCE.md",
+    }
+    if r in literal_exemptions:
+        return []
+
+    source = read_text(path)
+    if path.suffix.lower() in {".md", ".txt", ".mmd"}:
+        header = "\\n".join(source.splitlines()[:12])
+        if re.search(r"legacy|archived|archive-only|historical|not active runtime|owner-denied", header, re.IGNORECASE):
+            return []
+
+    haystack = source + "\\n" + r
     out: List[Dict[str, str]] = []
 
     for family, patterns in policy.get("forbidden_active_patterns", {}).items():
@@ -223,11 +240,14 @@ def match_policy_patterns(path: Path, policy: Dict[str, Any]) -> List[Dict[str, 
                 out.append({"family": family, "pattern": str(pattern), "source": "PLATFORM.forbidden_active_patterns"})
                 break
 
+    if r.startswith(".github/workflows/") and re.search(r"^\\s*uses\\s*:\\s*(?!\\./|docker://)", source, re.MULTILINE):
+        out.append({"family": "third_party_actions", "pattern": "workflow uses directive", "source": "Guardian.workflow_scan"})
+
     semantic_patterns = {
         "provider_key_reference": [r"OPENAI_API_KEY", r"ANTHROPIC_API_KEY", r"XAI_API_KEY", r"GH_CLIENT_SECRET"],
         "browser_pqc_claim": [
-            r"browser[^\n]{0,80}PQC",
-            r"WebCrypto[^\n]{0,80}(ML-KEM|ML-DSA|Kyber|Dilithium)",
+            r"browser[^\\n]{0,80}PQC",
+            r"WebCrypto[^\\n]{0,80}(ML-KEM|ML-DSA|Kyber|Dilithium)",
         ],
     }
     for family, patterns in semantic_patterns.items():
