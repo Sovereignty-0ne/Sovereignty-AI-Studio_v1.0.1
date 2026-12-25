@@ -4,8 +4,7 @@ import asyncio
 import hashlib
 
 import httpx
-import pytest
-
+from scripts.native_testkit import testkit
 from app.services.ai_router import AIRouter, OutputWithheldError
 from app.services.loss_prevention import LossPreventionLedger
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
@@ -159,7 +158,7 @@ def run_chat(router, **kwargs):
 def test_missing_proof_denies_before_provider_call():
     provider = Provider()
     router, _ = make_router({"xai": provider})
-    with pytest.raises(PermissionError, match="proof"):
+    with testkit.raises(PermissionError, match="proof"):
         asyncio.run(router.chat("Explain the sky.", task_id=TASK))
     assert provider.calls == 0
 
@@ -167,7 +166,7 @@ def test_missing_proof_denies_before_provider_call():
 def test_invalid_proof_denies_before_provider_call():
     provider = Provider()
     router, _ = make_router({"xai": provider})
-    with pytest.raises(PermissionError):
+    with testkit.raises(PermissionError):
         asyncio.run(router.chat(
             "Explain the sky.", authorization_proof="invalid.proof", task_id=TASK
         ))
@@ -206,7 +205,7 @@ def test_non_pass_is_escrowed_and_never_falls_back():
     events = []
     router, _ = make_router({"xai": first, "anthropic": second},
                             action="REWRITE", evidence=events.append)
-    with pytest.raises(OutputWithheldError, match="REWRITE"):
+    with testkit.raises(OutputWithheldError, match="REWRITE"):
         run_chat(router)
     assert first.calls == 1
     assert second.calls == 0
@@ -220,7 +219,7 @@ def test_evidence_failure_before_provider_blocks_execution():
         raise OSError("evidence unavailable")
 
     router, _ = make_router({"xai": provider}, evidence=broken)
-    with pytest.raises(RuntimeError, match="SCAR evidence"):
+    with testkit.raises(RuntimeError, match="SCAR evidence"):
         run_chat(router)
     assert provider.calls == 0
 
@@ -235,7 +234,7 @@ def test_release_evidence_failure_withholds_candidate():
             raise OSError("release evidence unavailable")
 
     router, _ = make_router({"xai": provider}, evidence=fail_release)
-    with pytest.raises(RuntimeError, match="release evidence"):
+    with testkit.raises(RuntimeError, match="release evidence"):
         run_chat(router)
     assert provider.calls == 1
     assert any(item.get("what") == "OUTENV_RELEASE_AUTHORIZED" for item in seen)
@@ -270,7 +269,7 @@ def test_async_router_requires_council_before_judge():
 def test_async_judge_unavailable_holds_without_provider_fallback():
     first, second = Provider(), Provider()
     router, _ = make_router({"xai": first, "anthropic": second}, action="UNAVAILABLE")
-    with pytest.raises(OutputWithheldError, match="UNAVAILABLE"):
+    with testkit.raises(OutputWithheldError, match="UNAVAILABLE"):
         run_chat(router)
     assert first.calls == 1
     assert second.calls == 0
@@ -279,7 +278,7 @@ def test_async_judge_unavailable_holds_without_provider_fallback():
 def test_async_router_rejects_judge_from_source_provider():
     provider = Provider()
     router, _ = make_router({"xai": provider}, judge_provider_id="xai")
-    with pytest.raises(RuntimeError, match="cannot judge its own"):
+    with testkit.raises(RuntimeError, match="cannot judge its own"):
         run_chat(router)
     assert provider.calls == 1
 
@@ -302,7 +301,7 @@ def test_provider_auth_failure_is_terminal_not_fallback():
     first = Provider(error=httpx.HTTPStatusError("unauthorized", request=request, response=response))
     second = Provider()
     router, _ = make_router({"xai": first, "anthropic": second})
-    with pytest.raises(RuntimeError, match="non-retryably"):
+    with testkit.raises(RuntimeError, match="non-retryably"):
         run_chat(router)
     assert first.calls == 1
     assert second.calls == 0
@@ -312,7 +311,7 @@ def test_malformed_provider_response_is_terminal_not_fallback():
     first = Provider(result={"unexpected": "shape"})
     second = Provider()
     router, _ = make_router({"xai": first, "anthropic": second})
-    with pytest.raises(RuntimeError, match="malformed"):
+    with testkit.raises(RuntimeError, match="malformed"):
         run_chat(router)
     assert first.calls == 1
     assert second.calls == 0
@@ -351,7 +350,7 @@ def test_provider_scope_is_rechecked_for_each_fallback_destination():
         decision="OWNER_AUTHORIZED", policy_hash="sha256:test-policy",
         issued_at=100, expires_at=4_000_000_000, secret=KEY,
     )
-    with pytest.raises(PermissionError, match="pre-route Gate authorization failed"):
+    with testkit.raises(PermissionError, match="pre-route Gate authorization failed"):
         asyncio.run(router.chat(
             "Explain the sky.", authorization_proof=restricted, task_id=TASK
         ))
@@ -368,7 +367,7 @@ def test_unselected_provider_cannot_be_called_without_its_own_scope():
         decision="OWNER_AUTHORIZED", policy_hash="sha256:test-policy",
         issued_at=100, expires_at=4_000_000_000, secret=KEY,
     )
-    with pytest.raises(PermissionError, match="pre-route Gate authorization failed"):
+    with testkit.raises(PermissionError, match="pre-route Gate authorization failed"):
         asyncio.run(router.chat(
             "Explain the sky.", authorization_proof=restricted, task_id=TASK
         ))
@@ -416,7 +415,7 @@ def test_loss_prevention_counts_judge_withheld_output_as_discarded(tmp_path):
         {"xai": provider}, action="REWRITE", evidence=evidence_events.append,
         loss_prevention=ledger,
     )
-    with pytest.raises(OutputWithheldError):
+    with testkit.raises(OutputWithheldError):
         run_chat(router)
     metrics = ledger.metrics()
     assert metrics["invocations"] == 1
