@@ -24,6 +24,6 @@ def test_council_yank_overrides_low_risk_score():
 
 
 def test_unsupported_council_action_is_rejected():
-    import pytest
-    with pytest.raises(ValueError, match="Council action"):
+    import testkit
+    with testkit.raises(ValueError, match="Council action"):
         HeavyJudge().review("candidate", council_result={"action": "ALLOW"})
