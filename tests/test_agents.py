@@ -12,8 +12,7 @@ import asyncio
 import json
 import os
 import sys
-import pytest
-
+from scripts.native_testkit import testkit
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 
@@ -26,7 +25,7 @@ class TestJudgeAgent:
     def setup_method(self):
         self.judge = JudgeAgent()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_approve_new_resource(self):
         approved, reason = await self.judge.approve_task(
             "agent_a", {"resource": "openai"}
@@ -34,7 +33,7 @@ class TestJudgeAgent:
         assert approved is True
         assert "granted" in reason
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_reject_locked_resource(self):
         await self.judge.approve_task("agent_a", {"resource": "openai"})
         approved, reason = await self.judge.approve_task(
@@ -43,7 +42,7 @@ class TestJudgeAgent:
         assert approved is False
         assert "locked" in reason
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_same_agent_reacquire(self):
         await self.judge.approve_task("agent_a", {"resource": "openai"})
         approved, _ = await self.judge.approve_task(
@@ -51,7 +50,7 @@ class TestJudgeAgent:
         )
         assert approved is True
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_release_unlocks_resource(self):
         await self.judge.approve_task("agent_a", {"resource": "openai"})
         await self.judge.release_task("agent_a", "openai")
@@ -60,7 +59,7 @@ class TestJudgeAgent:
         )
         assert approved is True
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_task_log_records_events(self):
         await self.judge.approve_task("agent_a", {"resource": "r1"})
         log = self.judge.get_task_log()
@@ -68,7 +67,7 @@ class TestJudgeAgent:
         assert log[0]["agent_id"] == "agent_a"
         assert log[0]["approved"] is True
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_release_without_hold_is_safe(self):
         # Should not raise
         await self.judge.release_task("agent_x", "nonexistent_resource")
@@ -135,7 +134,7 @@ class TestAIRouterAgent:
         self.governed = FakeGovernedRouter()
         self.agent = AIRouterAgent(self.judge, governed_router=self.governed)
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_route_uses_governed_router_and_releases_lock(self, monkeypatch):
         monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -158,7 +157,7 @@ class TestAIRouterAgent:
         )
         assert approved is True
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_missing_gate_proof_never_calls_governed_router(self):
         ok, result = await self.agent.route({
             "task_type": "code", "prompt": "hi", "task_id": "task-123",
@@ -167,7 +166,7 @@ class TestAIRouterAgent:
         assert "Gate authorization_proof is required" in result
         assert self.governed.calls == []
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_route_rejects_when_judge_denies(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         async def deny(agent_id, task):
@@ -181,7 +180,7 @@ class TestAIRouterAgent:
         assert "Judge rejected task" in result
         assert self.governed.calls == []
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_route_releases_lock_after_governed_failure(self, monkeypatch):
         self.governed.error = RuntimeError("withheld")
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
@@ -196,7 +195,7 @@ class TestAIRouterAgent:
         )
         assert approved is True
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_unbound_governance_never_dispatches(self, monkeypatch):
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         self.governed.governance_ready = False
@@ -250,7 +249,7 @@ class TestPluginAgent:
         ids = self.agent.discover()
         assert ids == []
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_run_plugin_success(self, tmp_path, monkeypatch):
         import agents.plugin_agent.plugin_manager as pm
         self._make_plugin_dir(tmp_path)
@@ -260,7 +259,7 @@ class TestPluginAgent:
         assert success is True
         assert result == {"ok": True}
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_run_undiscovered_plugin(self):
         success, result = await self.agent.run_plugin("ghost_plugin", {})
         assert success is False
@@ -277,7 +276,7 @@ class TestVoiceAssistAgent:
         self.judge = JudgeAgent()
         self.agent = VoiceAssistAgent(self.judge)
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_describe_dashboard(self):
         resp = await self.agent.handle_command(
             {"command": "describe_dashboard", "payload": {}}
@@ -285,21 +284,21 @@ class TestVoiceAssistAgent:
         assert resp["type"] == "voice_response"
         assert "dashboard" in resp["text"].lower()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_navigate_known_section(self):
         resp = await self.agent.handle_command(
             {"command": "navigate", "payload": {"target": "projects"}}
         )
         assert "projects" in resp["text"].lower()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_navigate_unknown_section(self):
         resp = await self.agent.handle_command(
             {"command": "navigate", "payload": {"target": "foobar"}}
         )
         assert "foobar" in resp["text"]
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_wizard_steps_advance(self):
         responses = []
         for _ in range(4):
@@ -311,7 +310,7 @@ class TestVoiceAssistAgent:
         for text in responses:
             assert isinstance(text, str) and len(text) > 0
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_unknown_command(self):
         resp = await self.agent.handle_command(
             {"command": "fly_to_moon", "payload": {}}
@@ -319,12 +318,12 @@ class TestVoiceAssistAgent:
         assert resp["type"] == "voice_response"
         assert "help" in resp["text"].lower() or "understand" in resp["text"].lower()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_help_command(self):
         resp = await self.agent.handle_command({"command": "help", "payload": {}})
         assert "voice commands" in resp["text"].lower()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_busy_judge_rejects_command(self, monkeypatch):
         async def deny(agent_id, task):
             return False, "locked"
@@ -362,7 +361,7 @@ class TestEventBus:
             except Exception:
                 break
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_send_and_receive(self):
         received = []
 
@@ -378,7 +377,7 @@ class TestEventBus:
         assert event["agent_id"] == "test_agent"
         assert event["task"]["action"] == "ping"
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_send_populates_queue(self):
         from event_bus.bus import _local_queue
         await event_bus.send_event("any_agent", {"x": 1})
