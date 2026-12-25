@@ -1,3 +1,5 @@
+ARCHIVED HISTORICAL DESIGN MATERIAL — NON-EXECUTABLE. This file is a text blueprint, not Swift source. React/UI framework examples are rejected and not active runtime.
+
 You’re now designing a full-stack audio intelligence platform—not just an app. Below is a complete enterprise repository blueprint that integrates:
 	•	🧠 AI voice coaching
 	•	🔄 Multi-platform streaming sync
