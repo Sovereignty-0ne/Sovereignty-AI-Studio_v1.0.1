@@ -4,13 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
-
+from scripts.native_testkit import testkit
 from scripts import ara_full_audit
 
 
-@pytest.fixture()
-def audit_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+@testkit.fixture()
+def audit_workspace(tmp_path: Path, monkeypatch: testkit.MonkeyPatch) -> Path:
     """Run the local inventory audit against an isolated filesystem.
 
     Remote/API authorization is not exercised here. That path runs in CI
@@ -56,7 +55,7 @@ def test_digest_is_stable_sha256(audit_workspace: Path) -> None:
 
 
 def test_main_fails_closed_on_local_high_severity_finding(
-    audit_workspace: Path, monkeypatch: pytest.MonkeyPatch
+    audit_workspace: Path, monkeypatch: testkit.MonkeyPatch
 ) -> None:
     """High-severity local integrity findings must produce a non-zero result."""
     nested = audit_workspace / "nested" / ".git"
@@ -74,7 +73,7 @@ def test_main_fails_closed_on_local_high_severity_finding(
 
 
 def test_main_succeeds_for_clean_local_inventory(
-    audit_workspace: Path, monkeypatch: pytest.MonkeyPatch
+    audit_workspace: Path, monkeypatch: testkit.MonkeyPatch
 ) -> None:
     """A clean local inventory without remote credentials must remain non-blocking."""
     (audit_workspace / "README.md").write_text("clean\n", encoding="utf-8")
