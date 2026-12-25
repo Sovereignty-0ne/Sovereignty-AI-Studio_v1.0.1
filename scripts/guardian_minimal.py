@@ -240,14 +240,14 @@ def match_policy_patterns(path: Path, policy: Dict[str, Any]) -> List[Dict[str, 
                 out.append({"family": family, "pattern": str(pattern), "source": "PLATFORM.forbidden_active_patterns"})
                 break
 
-    if r.startswith(".github/workflows/") and re.search(r"^\\s*uses\\s*:\\s*(?!\\./|docker://)", source, re.MULTILINE):
+    if r.startswith(".github/workflows/") and re.search(r"^\s*uses\s*:\s*(?!\./|docker://)", source, re.MULTILINE):
         out.append({"family": "third_party_actions", "pattern": "workflow uses directive", "source": "Guardian.workflow_scan"})
 
     semantic_patterns = {
         "provider_key_reference": [r"OPENAI_API_KEY", r"ANTHROPIC_API_KEY", r"XAI_API_KEY", r"GH_CLIENT_SECRET"],
         "browser_pqc_claim": [
-            r"browser[^\\n]{0,80}PQC",
-            r"WebCrypto[^\\n]{0,80}(ML-KEM|ML-DSA|Kyber|Dilithium)",
+            r"browser[^\n]{0,80}PQC",
+            r"WebCrypto[^\n]{0,80}(ML-KEM|ML-DSA|Kyber|Dilithium)",
         ],
     }
     for family, patterns in semantic_patterns.items():
