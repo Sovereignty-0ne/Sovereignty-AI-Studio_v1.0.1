@@ -47,7 +47,7 @@ ACTIVE_ROOTS = {
 DIRTY_PATTERNS = {
     "react-runtime": [r"\breact\b", r"react-dom", r"react-scripts", r"\.tsx$", r"\.jsx$", r"REACT_APP_"],
     "jest-runtime": [r"\bjest\b", r"@testing-library/react", r"@testing-library/jest-dom", r"@types/jest", r"setupTests"],
-    "third-party-workflow-action": [r"^\\s*uses\\s*:\\s*(?!\\./|docker://)"],
+    "third-party-workflow-action": [r"^\s*uses\s*:\s*(?!\./|docker://)"],
     "insecure-websocket": [r"ws://", r"new WebSocket\("],
     "external-ai-provider": [r"api\.openai\.com", r"api\.anthropic\.com", r"api\.x\.ai"],
     "google-meta": [r"googleapis", r"googletagmanager", r"doubleclick", r"facebook", r"meta\.com"],
