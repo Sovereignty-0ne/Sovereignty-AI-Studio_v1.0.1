@@ -1,8 +1,7 @@
 """Tests for Shortcut Flow to Gate/Genesis routing."""
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
 from backend.coordination.genesis_adapter import GenesisRouterAdapter
 from backend.coordination.shortcut_router import ShortcutRouter, classify_prompt
@@ -105,5 +104,5 @@ def test_allow_without_gate_proof_escalates_fail_closed() -> None:
 def test_missing_request_id_fails_closed() -> None:
     payload = document()
     payload["request"].pop("request_id")
-    with pytest.raises(ValueError, match="request_id"):
+    with testkit.raises(ValueError, match="request_id"):
         router().route(payload)
