@@ -227,11 +227,11 @@ def match_policy_patterns(path: Path, policy: Dict[str, Any]) -> List[Dict[str, 
 
     source = read_text(path)
     if path.suffix.lower() in {".md", ".txt", ".mmd"}:
-        header = "\\n".join(source.splitlines()[:12])
+        header = "\n".join(source.splitlines()[:12])
         if re.search(r"legacy|archived|archive-only|historical|not active runtime|owner-denied", header, re.IGNORECASE):
             return []
 
-    haystack = source + "\\n" + r
+    haystack = source + "\n" + r
     out: List[Dict[str, str]] = []
 
     for family, patterns in policy.get("forbidden_active_patterns", {}).items():
