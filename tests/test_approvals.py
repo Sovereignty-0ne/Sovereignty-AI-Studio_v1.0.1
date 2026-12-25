@@ -1,8 +1,6 @@
 """Tests for local process, deployment, and commit approval notifications."""
 from local_governance.approvals import ApprovalStore
-import pytest
-
-
+from scripts.native_testkit import testkit
 def test_pending_requests_are_deduplicated_and_renotified(tmp_path):
     store = ApprovalStore(tmp_path / "approvals.jsonl")
     first = store.request(kind="COMMIT", subject="abc123", summary="Commit runtime fix", requested_by="agent")
@@ -40,7 +38,7 @@ def test_denied_request_cannot_be_decided_again(tmp_path):
     request = store.request(kind="PROCESS", subject="node-bridge", summary="Start service", requested_by="launcher")
     store.decide(request["approval_id"], "DENIED", "owner")
 
-    with pytest.raises(ValueError, match="already DENIED"):
+    with testkit.raises(ValueError, match="already DENIED"):
         store.decide(request["approval_id"], "APPROVED", "owner")
 
 
@@ -48,5 +46,5 @@ def test_decision_requires_owner(tmp_path):
     store = ApprovalStore(tmp_path / "approvals.jsonl")
     request = store.request(kind="PROCESS", subject="bridge", summary="Start bridge", requested_by="launcher")
 
-    with pytest.raises(ValueError, match="owner is required"):
+    with testkit.raises(ValueError, match="owner is required"):
         store.decide(request["approval_id"], "APPROVED", "")
