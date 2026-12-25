@@ -89,6 +89,16 @@ CHECK_CATALOG: Dict[str, Dict[str, str]] = {
         "policy": "PLATFORM.command_bus",
         "recommendation": "Create the configured command bus helper or update PLATFORM.json intentionally.",
     },
+    "active-runtime-jest": {
+        "title": "No Jest or Testing Library runtime",
+        "policy": "PLATFORM.forbidden_active_patterns.jest",
+        "recommendation": "Remove Jest, Testing Library, jest-dom, and their lockfile dependencies; use native node:test/node:assert.",
+    },
+    "third-party-actions": {
+        "title": "No third-party workflow actions",
+        "policy": "PLATFORM.forbidden_active_patterns.third_party_actions",
+        "recommendation": "Replace external workflow actions with repository-owned native scripts and owner-controlled runners.",
+    },
     "active-runtime-react": {
         "title": "No React in active runtime",
         "policy": "PLATFORM.runtime.react_active=false",
@@ -321,6 +331,12 @@ def check_runtime_patterns(inv: List[Dict[str, Any]], policy: Dict[str, Any]) ->
         active = item["classification"] != "archive-candidate"
         families = {p["family"] for p in item["patterns"]}
         evidence = {"patterns": item["patterns"], "classification": item["classification"]}
+
+        if active and "jest" in families:
+            findings.append(finding("active-runtime-jest", "high", path, "Jest or Testing Library reference detected in active scope.", policy, evidence))
+
+        if active and "third_party_actions" in families:
+            findings.append(finding("third-party-actions", "high", path, "Third-party workflow action detected in active scope.", policy, evidence))
 
         if active and runtime.get("react_active") is False and "react" in families:
             findings.append(finding("active-runtime-react", "high", path, "React reference exists outside archive-candidate scope.", policy, evidence))
