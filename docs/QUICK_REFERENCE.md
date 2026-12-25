@@ -1,3 +1,5 @@
+# Status: Current native HTML/CSS/JavaScript control surface. React dev server and React runtime are not active.
+
 # 🚨 Live Alerts Quick Reference
 
 ## Command Cheat Sheet
