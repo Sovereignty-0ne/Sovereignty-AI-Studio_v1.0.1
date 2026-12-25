@@ -12,8 +12,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-import pytest
-
+from scripts.native_testkit import testkit
 # ---------------------------------------------------------------------------
 # src.utils.error_handler
 # ---------------------------------------------------------------------------
@@ -61,7 +60,7 @@ class TestSovereignError:
 
 
 class TestRetryAsync:
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_succeeds_first_try(self):
         calls = []
 
@@ -73,7 +72,7 @@ class TestRetryAsync:
         assert result == "ok"
         assert len(calls) == 1
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_retries_and_succeeds(self):
         calls = []
 
@@ -87,20 +86,20 @@ class TestRetryAsync:
         assert result == "done"
         assert len(calls) == 3
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_raises_after_exhaustion(self):
         async def always_fail():
             raise RuntimeError("always bad")
 
-        with pytest.raises(RuntimeError, match="always bad"):
+        with testkit.raises(RuntimeError, match="always bad"):
             await retry_async(always_fail, retries=2, delay=0.01)
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_only_catches_specified_exceptions(self):
         async def raises_value_error():
             raise ValueError("not covered")
 
-        with pytest.raises(ValueError):
+        with testkit.raises(ValueError):
             await retry_async(
                 raises_value_error,
                 retries=3,
@@ -131,7 +130,7 @@ class TestRetrySync:
         def bad():
             raise OSError("disk full")
 
-        with pytest.raises(OSError):
+        with testkit.raises(OSError):
             retry_sync(bad, retries=2, delay=0.001)
 
 
@@ -158,7 +157,7 @@ class TestErrorHandler:
 
     def test_reraise_flag(self):
         handler = ErrorHandler()
-        with pytest.raises(NetworkError):
+        with testkit.raises(NetworkError):
             handler.handle(NetworkError("net down"), reraise=True)
 
     def test_publishes_to_bus(self):
@@ -258,7 +257,7 @@ class TestCollectionHelpers:
         assert chunk([1, 2, 3], 2) == [[1, 2], [3]]
 
     def test_chunk_invalid_size(self):
-        with pytest.raises(ValueError):
+        with testkit.raises(ValueError):
             chunk([1, 2], 0)
 
     def test_flatten(self):
@@ -308,14 +307,14 @@ class TestErrorListener:
         self.bus = EventBus()
         self.listener = ErrorListener(self.bus, alert_threshold=3)
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_start_and_stop(self):
         await self.listener.start()
         assert self.listener._running is True
         await self.listener.stop()
         assert self.listener._running is False
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_counts_errors_by_category(self):
         await self.listener.start()
         for _ in range(2):
@@ -325,7 +324,7 @@ class TestErrorListener:
         assert self.listener.counts()["auth"] == 1
         await self.listener.stop()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_recent_returns_limited_list(self):
         await self.listener.start()
         for i in range(5):
@@ -334,7 +333,7 @@ class TestErrorListener:
         assert len(recent) == 3
         await self.listener.stop()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_alert_callback_fires_at_threshold(self):
         alerts = []
 
@@ -348,7 +347,7 @@ class TestErrorListener:
         assert any(cat == "ai_provider" and cnt >= 3 for cat, cnt in alerts)
         await self.listener.stop()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_remove_alert_callback(self):
         alerts = []
 
@@ -363,7 +362,7 @@ class TestErrorListener:
         assert alerts == []
         await self.listener.stop()
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_status_dict(self):
         await self.listener.start()
         status = self.listener.status()
@@ -437,13 +436,13 @@ class TestModelSelector:
     def test_build_judge_unknown_model_raises(self, monkeypatch):
         from ai_core.model_selector import build_judge
         monkeypatch.delenv("LOCAL_LLM", raising=False)
-        with pytest.raises(ValueError, match="not found"):
+        with testkit.raises(ValueError, match="not found"):
             build_judge(model="totally-unknown-model-xyz")
 
     def test_build_judge_no_model_raises(self, monkeypatch):
         from ai_core.model_selector import build_judge
         monkeypatch.delenv("LOCAL_LLM", raising=False)
-        with pytest.raises(ValueError, match="model must be specified"):
+        with testkit.raises(ValueError, match="model must be specified"):
             build_judge()
 
 
