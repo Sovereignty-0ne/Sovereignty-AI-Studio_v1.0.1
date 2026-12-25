@@ -137,7 +137,7 @@ def main() -> int:
     results: list[dict] = []
 
     if "accessibility" in args.ci_name:
-        command = [sys.executable, "-m", "pytest", "-q", str(ROOT / "prototypes/accessibility/tests/test_accessibility_control.py")]
+        command = [sys.executable, str(ROOT / "scripts/native_test_runner.py"), str(ROOT / "prototypes/accessibility/tests")]
         proc = subprocess.run(command, cwd=ROOT, env=env)
         results.append({"suite": "accessibility", "exit": proc.returncode})
     else:
@@ -148,7 +148,7 @@ def main() -> int:
         results.append({"suite": "coordination", "exit": code, "tests": 1})
         acc = ROOT / "prototypes/accessibility/tests/test_accessibility_control.py"
         if acc.exists():
-            proc = subprocess.run([sys.executable, "-m", "pytest", "-q", str(acc)], cwd=ROOT, env=env)
+            proc = subprocess.run([sys.executable, str(ROOT / "scripts/native_test_runner.py"), str(acc.parent)], cwd=ROOT, env=env)
             results.append({"suite": "accessibility", "exit": proc.returncode})
 
     stamp = build_stamp(
