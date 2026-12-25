@@ -41,7 +41,7 @@ CODE_PATTERNS = [
 ]
 DOC_TERMS = re.compile(r"\bReact\b|\.tsx\b|\.jsx\b|\bJest\b|@testing-library", re.I)
 DOC_ARCHIVE_MARKERS = re.compile(r"legacy|archived|archive-only|historical|not active runtime|prohibited|owner-denied", re.I)
-WORKFLOW_ACTION = re.compile(r"^\s*(?:-\s*)?uses\s*:\s*(?!\./|docker://)", re.M)
+WORKFLOW_ACTION = re.compile(r"^\s*(?:-\s*)?uses\s*:\s*(?!\./)", re.M)
 
 
 def relative(root: Path, path: Path) -> str:
