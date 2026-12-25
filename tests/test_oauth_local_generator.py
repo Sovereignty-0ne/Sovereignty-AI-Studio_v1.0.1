@@ -29,8 +29,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-import pytest
-
+from scripts.native_testkit import testkit
 # Import the module under test by file path so tests don't require the scripts/
 # directory to be on sys.path (matching the pattern used in test_local_control_plane.py).
 import importlib.util
@@ -99,27 +98,27 @@ class TestValidateService:
         validate_service("my-service")
 
     def test_invalid_uppercase(self):
-        with pytest.raises(ValueError, match="service must contain"):
+        with testkit.raises(ValueError, match="service must contain"):
             validate_service("MyService")
 
     def test_invalid_leading_hyphen(self):
-        with pytest.raises(ValueError, match="service must contain"):
+        with testkit.raises(ValueError, match="service must contain"):
             validate_service("-bad")
 
     def test_invalid_space(self):
-        with pytest.raises(ValueError, match="service must contain"):
+        with testkit.raises(ValueError, match="service must contain"):
             validate_service("bad service")
 
     def test_invalid_empty(self):
-        with pytest.raises(ValueError, match="service must contain"):
+        with testkit.raises(ValueError, match="service must contain"):
             validate_service("")
 
     def test_invalid_too_long(self):
-        with pytest.raises(ValueError, match="service must contain"):
+        with testkit.raises(ValueError, match="service must contain"):
             validate_service("a" * 65)
 
     def test_invalid_special_chars(self):
-        with pytest.raises(ValueError, match="service must contain"):
+        with testkit.raises(ValueError, match="service must contain"):
             validate_service("bad@name")
 
 
@@ -192,11 +191,11 @@ class TestPolicyGate:
         policy_gate({"issuer": "local", "signing_algorithm": "Ed25519"})
 
     def test_rejects_unknown_algorithm(self):
-        with pytest.raises(ValueError, match="signing_algorithm"):
+        with testkit.raises(ValueError, match="signing_algorithm"):
             policy_gate({"issuer": "local", "signing_algorithm": "RSA"})
 
     def test_rejects_network_issuer(self):
-        with pytest.raises(ValueError, match="issuer must be 'local'"):
+        with testkit.raises(ValueError, match="issuer must be 'local'"):
             policy_gate({"issuer": "remote", "signing_algorithm": "Ed25519"})
 
 
@@ -485,7 +484,7 @@ class TestPrivateKeyFormat:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(platform.system() == "Windows", reason="POSIX permissions not applicable")
+@testkit.mark.skipif(platform.system() == "Windows", reason="POSIX permissions not applicable")
 class TestFilePermissions:
     def _generate(self, tmpdir: str) -> Path:
         out = Path(tmpdir) / "creds"
@@ -542,14 +541,14 @@ class TestNoOverwrite:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "test.json"
             write_json_exclusive(path, {"k": "v"}, 0o600)
-            with pytest.raises(FileExistsError, match="already exists"):
+            with testkit.raises(FileExistsError, match="already exists"):
                 write_json_exclusive(path, {"k": "v2"}, 0o600)
 
     def test_write_pem_exclusive_raises_on_collision(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "key.pem"
             write_pem_exclusive(path, b"data", 0o600)
-            with pytest.raises(FileExistsError, match="already exists"):
+            with testkit.raises(FileExistsError, match="already exists"):
                 write_pem_exclusive(path, b"data2", 0o600)
 
 
@@ -652,4 +651,4 @@ class TestCLIValidation:
 
 
 if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
+    raise SystemExit(testkit.main([__file__, "-v"]))
