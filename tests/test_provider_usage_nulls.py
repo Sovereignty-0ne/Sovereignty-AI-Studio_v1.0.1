@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
-
+from scripts.native_testkit import testkit
 from app.services.providers import anthropic_provider, openai_provider, xai_provider
 
 
@@ -32,7 +31,7 @@ class FakeClient:
         return FakeResponse(self.payload)
 
 
-@pytest.mark.parametrize(
+@testkit.mark.parametrize(
     ("module", "provider_type", "payload"),
     [
         (
