@@ -1,8 +1,7 @@
 """Executable I-008 gate tests: prove ordering and fail-closed behavior."""
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.i008_transparency import (
     I008Violation,
     authorize_action,
@@ -45,14 +44,14 @@ def sinks():
 
 def test_missing_declaration_blocks_before_action():
     events, incidents, alerts = sinks(); ran = []
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         execute_authorized_action(declaration=None, option_set=options(), selected_option_id="safe", option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=events.append, incident=incidents.append, owner_alert=alerts.append, action=lambda: ran.append(1), post_action_receipt=events.append)
     assert ran == [] and incidents and alerts
 
 
 def test_invalid_option_blocks_before_action():
     events, incidents, alerts = sinks(); ran = []
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         execute_authorized_action(declaration=declaration(), option_set={"options": [{"id": "bad", "label": "Bad", "pros": [], "cons": ["x"], "risks": ["x"], "rewards": ["x"]}]}, selected_option_id="bad", option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=events.append, incident=incidents.append, owner_alert=alerts.append, action=lambda: ran.append(1), post_action_receipt=events.append)
     assert ran == []
 
@@ -60,7 +59,7 @@ def test_invalid_option_blocks_before_action():
 def test_missing_pre_action_evidence_blocks():
     events, incidents, alerts = sinks(); ran = []
     def fail(_): raise RuntimeError("audit down")
-    with pytest.raises(I008Violation):
+    with testkit.raises(I008Violation):
         execute_authorized_action(declaration=declaration(), option_set=options(), selected_option_id="safe", option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=fail, incident=incidents.append, owner_alert=alerts.append, action=lambda: ran.append(1), post_action_receipt=events.append)
     assert ran == [] and incidents and alerts
 
@@ -83,6 +82,6 @@ def test_allow_executes_only_after_pre_action_event_and_receipt():
 def test_action_failure_still_gets_receipt():
     events, incidents, alerts = sinks(); receipts = []
     def action(): raise RuntimeError("boom")
-    with pytest.raises(RuntimeError, match="boom"):
+    with testkit.raises(RuntimeError, match="boom"):
         execute_authorized_action(declaration=declaration(), option_set=options(), selected_option_id="safe", option_schema=SCHEMA, owner_decision="ALLOW", pre_action_evidence=events.append, incident=incidents.append, owner_alert=alerts.append, action=action, post_action_receipt=receipts.append)
     assert receipts[0]["status"] == "FAILED"
