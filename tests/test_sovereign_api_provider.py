@@ -1,9 +1,8 @@
-import pytest
-
+from scripts.native_testkit import testkit
 from ai_core.providers.sovereign_api import SovereignAPIProvider
 
 
-@pytest.mark.parametrize(
+@testkit.mark.parametrize(
     "url",
     [
         "http://localhost:9898/api/ai",
@@ -15,7 +14,7 @@ def test_local_stack_api_urls_are_allowed(url):
     assert provider._api_url == url
 
 
-@pytest.mark.parametrize(
+@testkit.mark.parametrize(
     "url",
     [
         "https://api.openai.com/v1",
@@ -30,7 +29,7 @@ def test_local_stack_api_urls_are_allowed(url):
     ],
 )
 def test_external_or_ambiguous_api_urls_are_rejected(url):
-    with pytest.raises(ValueError, match="approved loopback or internal service"):
+    with testkit.raises(ValueError, match="approved loopback or internal service"):
         SovereignAPIProvider(api_url=url)
 
 
@@ -42,10 +41,10 @@ def test_default_api_url_is_loopback(monkeypatch):
 
 def test_docker_internal_service_names_require_explicit_mode(monkeypatch):
     monkeypatch.delenv("SOVEREIGN_API_ALLOW_INTERNAL_SERVICES", raising=False)
-    with pytest.raises(ValueError, match="approved loopback or internal service"):
+    with testkit.raises(ValueError, match="approved loopback or internal service"):
         SovereignAPIProvider(api_url="http://backend:8002/api/ai")
     monkeypatch.setenv("SOVEREIGN_API_ALLOW_INTERNAL_SERVICES", "1")
     provider = SovereignAPIProvider(api_url="http://backend:8002/api/ai")
     assert provider._api_url == "http://backend:8002/api/ai"
-    with pytest.raises(ValueError, match="approved loopback or internal service"):
+    with testkit.raises(ValueError, match="approved loopback or internal service"):
         SovereignAPIProvider(api_url="https://api.openai.com/v1")
