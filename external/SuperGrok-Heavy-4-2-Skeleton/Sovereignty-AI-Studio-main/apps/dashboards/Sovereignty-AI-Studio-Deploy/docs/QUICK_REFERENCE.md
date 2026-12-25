@@ -1,3 +1,4 @@
+<!-- HISTORICAL ARCHIVE: describes a legacy React frontend. Not active runtime. -->
 # 🚨 Live Alerts Quick Reference
 
 ## Command Cheat Sheet
