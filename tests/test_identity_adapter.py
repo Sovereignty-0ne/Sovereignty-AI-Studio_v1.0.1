@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import pytest
-
+from scripts.native_testkit import testkit
 from ecosystem.identity_adapter import user_to_request_context
 
 
@@ -55,5 +54,5 @@ def test_missing_identity_attributes_fail_closed() -> None:
 
 
 def test_missing_identity_id_is_rejected() -> None:
-    with pytest.raises(ValueError, match="must have an id"):
+    with testkit.raises(ValueError, match="must have an id"):
         user_to_request_context(object(), manifest_version="1.0")
