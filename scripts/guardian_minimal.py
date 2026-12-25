@@ -89,6 +89,11 @@ CHECK_CATALOG: Dict[str, Dict[str, str]] = {
         "policy": "PLATFORM.command_bus",
         "recommendation": "Create the configured command bus helper or update PLATFORM.json intentionally.",
     },
+    "third-party-python-tools": {
+        "title": "No third-party Python test or lint tools",
+        "policy": "PLATFORM.forbidden_active_patterns.python_test_frameworks",
+        "recommendation": "Remove pytest, pytest-asyncio, flake8, pylint, ruff, mypy, njsscan, and pip-audit; use repository-owned standard-library verification.",
+    },
     "active-runtime-jest": {
         "title": "No Jest or Testing Library runtime",
         "policy": "PLATFORM.forbidden_active_patterns.jest",
@@ -228,6 +233,7 @@ def match_policy_patterns(path: Path, policy: Dict[str, Any]) -> List[Dict[str, 
         "PLATFORM.json",
         "scripts/guardian_minimal.py",
         "scripts/sg_sanitize_audit.py",
+        "scripts/native_test_runner.py",
         "guard/sovereign-guard.py",
         "THIRD_PARTY_DEPENDENCY_POLICY.md",
         "INCIDENTS/2026-12-25-OWNER-DENIED-THIRD-PARTY-DEPENDENCY-RECURRENCE.md",
@@ -331,6 +337,9 @@ def check_runtime_patterns(inv: List[Dict[str, Any]], policy: Dict[str, Any]) ->
         active = item["classification"] != "archive-candidate"
         families = {p["family"] for p in item["patterns"]}
         evidence = {"patterns": item["patterns"], "classification": item["classification"]}
+
+        if active and "python_test_frameworks" in families:
+            findings.append(finding("third-party-python-tools", "high", path, "Third-party Python test or lint framework detected in active scope.", policy, evidence))
 
         if active and "jest" in families:
             findings.append(finding("active-runtime-jest", "high", path, "Jest or Testing Library reference detected in active scope.", policy, evidence))
