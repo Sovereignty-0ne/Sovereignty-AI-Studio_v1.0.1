@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from sovereign_core.heavy_judge import HeavyJudge
 from sovereign_core.judge_composition import (
     BackendConfigurationError,
@@ -44,7 +43,7 @@ def test_pass_requires_both_layers_and_records_hash():
     assert events[-1]["output_hash"].startswith("sha3-512:")
 
 
-@pytest.mark.parametrize("action", ["REWRITE", "YANK", "COUNCIL"])
+@testkit.mark.parametrize("action", ["REWRITE", "YANK", "COUNCIL"])
 def test_model_escalation_never_releases_output(action):
     judge, _events = make_composed(action)
     result = judge.review("A concise factual answer.")
@@ -60,12 +59,12 @@ def test_behavioral_yank_overrides_model_pass():
 
 
 def test_missing_model_configuration_fails_at_build_not_import():
-    with pytest.raises(BackendConfigurationError, match="HEAVYJUDGE_MODEL"):
+    with testkit.raises(BackendConfigurationError, match="HEAVYJUDGE_MODEL"):
         build_judge(lambda _name: Backend(), environ={})
 
 
 def test_local_llm_override_is_rejected():
-    with pytest.raises(BackendConfigurationError, match="LOCAL_LLM"):
+    with testkit.raises(BackendConfigurationError, match="LOCAL_LLM"):
         build_judge(
             lambda _name: Backend(),
             environ={"HEAVYJUDGE_MODEL": "configured", "LOCAL_LLM": "1"},
@@ -73,7 +72,7 @@ def test_local_llm_override_is_rejected():
 
 
 def test_unbound_backend_builder_is_rejected():
-    with pytest.raises(BackendConfigurationError, match="unbound"):
+    with testkit.raises(BackendConfigurationError, match="unbound"):
         build_judge(None, environ={"HEAVYJUDGE_MODEL": "configured"})
 
 
@@ -91,7 +90,7 @@ def test_evidence_failure_blocks_release():
         behavioral_judge=HeavyJudge(),
         evidence_sink=lambda _event: (_ for _ in ()).throw(OSError("disk full")),
     )
-    with pytest.raises(EvidenceUnavailable):
+    with testkit.raises(EvidenceUnavailable):
         judge.review("A concise factual answer.")
 
 
