@@ -1,8 +1,8 @@
-import pytest
+from scripts.native_testkit import testkit
 from apps.dashboards.weather_dashboard import app
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_weather_endpoint():
     """Test the weather API endpoint returns valid data."""
     test_client = app.test_client()
@@ -13,7 +13,7 @@ async def test_weather_endpoint():
     assert data['city'] == 'London'
 
 
-@pytest.mark.asyncio
+@testkit.mark.asyncio
 async def test_forecast_endpoint():
     """Test the forecast API endpoint returns valid data."""
     test_client = app.test_client()
