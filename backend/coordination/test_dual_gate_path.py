@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination.authorization_proof import issue_gate_authorization_proof
 from backend.coordination.dual_gate_path import (
     DualGateDenied, EvidenceAppendReceipt, ReleaseIntegrityError,
@@ -40,7 +39,7 @@ def test_gate_one_binds_owner_task_and_scope():
 
 
 def test_gate_one_rejects_wrong_owner():
-    with pytest.raises(DualGateDenied, match="owner identity"):
+    with testkit.raises(DualGateDenied, match="owner identity"):
         authorize_before_route(
             proof(), verification_key=KEY, task_id="task-1",
             owner_id="other", required_scope=("repo/",), now=200,
@@ -49,7 +48,7 @@ def test_gate_one_rejects_wrong_owner():
 
 def test_gate_two_reverifies_expiry_before_release():
     expired = proof()
-    with pytest.raises(DualGateDenied, match="authorization failed"):
+    with testkit.raises(DualGateDenied, match="authorization failed"):
         verify_before_release(
             expired, valid_result(), verification_key=KEY,
             expected_task_id="task-1", expected_owner_id="owner",
@@ -58,12 +57,12 @@ def test_gate_two_reverifies_expiry_before_release():
 
 
 def test_gate_two_rejects_non_pass():
-    with pytest.raises(DualGateDenied, match="only Heavy Judge PASS"):
+    with testkit.raises(DualGateDenied, match="only Heavy Judge PASS"):
         release({"status": "ESCROW_PENDING_REVIEW"}, lambda _event: None)
 
 
 def test_gate_two_rejects_digest_mismatch():
-    with pytest.raises(ReleaseIntegrityError, match="digest mismatch"):
+    with testkit.raises(ReleaseIntegrityError, match="digest mismatch"):
         release({"status": "PASS", "output": "x", "output_hash": "sha3-512:bad"},
                 lambda _event: None)
 
@@ -102,40 +101,40 @@ def acknowledged(event):
 def test_gate_two_requires_evidence_before_release():
     def fail(_event):
         raise OSError("ledger unavailable")
-    with pytest.raises(ReleaseIntegrityError, match="evidence append failed"):
+    with testkit.raises(ReleaseIntegrityError, match="evidence append failed"):
         release(valid_result(), fail)
 
 
 def test_gate_two_rejects_verdict_policy_mismatch():
     result = valid_result()
     result["judge_verdict"]["policy_hash"] = "sha256:wrong-policy"
-    with pytest.raises(ReleaseIntegrityError, match="policy_hash mismatch"):
+    with testkit.raises(ReleaseIntegrityError, match="policy_hash mismatch"):
         release(result, acknowledged)
 
 
 def test_gate_two_rejects_verdict_task_mismatch():
     result = valid_result()
     result["judge_verdict"]["task_id"] = "other-task"
-    with pytest.raises(ReleaseIntegrityError, match="task_id mismatch"):
+    with testkit.raises(ReleaseIntegrityError, match="task_id mismatch"):
         release(result, acknowledged)
 
 
 def test_gate_two_rejects_stale_candidate_verdict():
     result = valid_result("changed after review")
     result["judge_verdict"]["candidate_hash"] = "sha3-512:stale"
-    with pytest.raises(ReleaseIntegrityError, match="candidate hash"):
+    with testkit.raises(ReleaseIntegrityError, match="candidate hash"):
         release(result, acknowledged)
 
 
 def test_gate_two_rejects_provider_self_judging():
     result = valid_result()
     result["judge_verdict"]["judge_provider_id"] = "xai"
-    with pytest.raises(ReleaseIntegrityError, match="cannot judge its own"):
+    with testkit.raises(ReleaseIntegrityError, match="cannot judge its own"):
         release(result, acknowledged)
 
 
 def test_gate_two_rejects_unacknowledged_evidence():
-    with pytest.raises(ReleaseIntegrityError, match="no signed append acknowledgment"):
+    with testkit.raises(ReleaseIntegrityError, match="no signed append acknowledgment"):
         release(valid_result(), lambda _event: None)
 
 
