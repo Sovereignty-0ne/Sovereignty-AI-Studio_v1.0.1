@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import pytest
+from scripts.native_testkit import testkit
 from nacl.signing import SigningKey
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
@@ -74,7 +74,7 @@ def test_older_state_is_rejected_as_rollback() -> None:
     _, trusted = source.append(b"two")
 
     restored = RollbackProtectedMerkleTree(signer, trusted_checkpoint=trusted)
-    with pytest.raises(RollbackDetected):
+    with testkit.raises(RollbackDetected):
         restored.load_state(older_state)
 
 
@@ -87,7 +87,7 @@ def test_modified_previous_leaf_digest_is_rejected() -> None:
     state["leaves"][1]["previous_leaf_digest"] = "f" * 64
 
     restored = RollbackProtectedMerkleTree(signer)
-    with pytest.raises(CheckpointError):
+    with testkit.raises(CheckpointError):
         restored.load_state(state)
 
 
@@ -99,7 +99,7 @@ def test_modified_checkpoint_signature_is_rejected() -> None:
     state["checkpoints"][0]["signature"] = "00" * 64
 
     restored = RollbackProtectedMerkleTree(signer)
-    with pytest.raises(CheckpointError):
+    with testkit.raises(CheckpointError):
         restored.load_state(state)
 
 
@@ -112,5 +112,5 @@ def test_generation_rollback_is_rejected_even_when_state_is_signed() -> None:
     state["generation"] = 1
 
     restored = RollbackProtectedMerkleTree(signer, trusted_checkpoint=trusted)
-    with pytest.raises(CheckpointError):
+    with testkit.raises(CheckpointError):
         restored.load_state(state)
