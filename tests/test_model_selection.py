@@ -2,8 +2,7 @@ from __future__ import annotations
 
 import os
 
-import pytest
-
+from scripts.native_testkit import testkit
 from ai_core.model_selection import (
     UnknownModelError,
     is_judge_model,
@@ -32,7 +31,7 @@ def test_select_model_routes_judge_task() -> None:
 
 
 def test_select_model_unknown() -> None:
-    with pytest.raises(UnknownModelError):
+    with testkit.raises(UnknownModelError):
         select_model("definitely-not-a-model", task="chat")
 
 
@@ -41,5 +40,5 @@ def test_sovereign_provider_aliases_are_stable_and_qwen_is_not_registered(monkey
 
     assert "devassist420" in known_models()
     assert "sovereignty-ai" not in known_models()
-    with pytest.raises(UnknownModelError):
+    with testkit.raises(UnknownModelError):
         select_model("qwen-72b", task="chat")
