@@ -1,8 +1,7 @@
 """Tests for the DevAssist420 coordination core."""
 from __future__ import annotations
 
-import pytest
-
+from scripts.native_testkit import testkit
 from backend.coordination import (
     BranchRegistry,
     ConflictManager,
@@ -13,19 +12,19 @@ from backend.coordination import (
 
 
 def test_task_envelope_requires_core_fields():
-    with pytest.raises(ValueError):
+    with testkit.raises(ValueError):
         TaskEnvelope(task_id="", requester="x", owner="y")
 
 
 def test_task_envelope_rejects_main_branch():
-    with pytest.raises(ValueError):
+    with testkit.raises(ValueError):
         TaskEnvelope(task_id="t1", requester="r", owner="o", branch="main")
 
 
 def test_branch_registry_protects_collaboration():
     registry = BranchRegistry()
     assert registry.is_owner_controlled("Collaboration")
-    with pytest.raises(ValueError):
+    with testkit.raises(ValueError):
         registry.is_writable("Collaboration")
 
 
