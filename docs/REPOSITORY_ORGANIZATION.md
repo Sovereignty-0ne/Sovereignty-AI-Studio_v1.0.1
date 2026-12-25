@@ -1,3 +1,4 @@
+<!-- Current architecture: native HTML/CSS/JavaScript UI. React/TSX is not active runtime. -->
 # Repository Organization Guide
 
 This document describes the organization structure of the Sovereignty AI Studio repository.
