@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
+from scripts.native_testkit import testkit
 from blake3 import blake3
 import oqs
 
@@ -114,11 +113,11 @@ def test_slh_dsa_enabled_fips205_parameter_set_round_trip() -> None:
 
 def test_liboqs_rejects_short_mldsa_public_key() -> None:
     with oqs.Signature("ML-DSA-87") as verifier:
-        with pytest.raises(ValueError):
+        with testkit.raises(ValueError):
             verifier.verify(b"short-key rejection", b"\\x00", b"\\x00" * 32)
 
 
 def test_liboqs_rejects_short_mlkem_public_key() -> None:
     with oqs.KeyEncapsulation("ML-KEM-768") as kem:
-        with pytest.raises(ValueError):
+        with testkit.raises(ValueError):
             kem.encap_secret(b"\\x00")
