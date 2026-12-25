@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-import pytest
-
+from scripts.native_testkit import testkit
 from sovereign_core.chain_of_command import (
     AuthorizationRequired, ChainOfCommand, ChainRequest, EvidenceWriteError,
 )
@@ -60,7 +59,7 @@ def test_pass_requires_all_three_lanes_and_both_gates():
 def test_missing_gate_proof_is_denied():
     chain, _ = build()
     chain._authorize = lambda _req: {"decision": "ALLOW"}
-    with pytest.raises(AuthorizationRequired, match="proof"):
+    with testkit.raises(AuthorizationRequired, match="proof"):
         chain.run(ChainRequest("r2", "owner", "prompt"))
 
 
@@ -68,7 +67,7 @@ def test_cryptographic_verifier_failure_blocks_routing():
     def fail(_proof, _req):
         raise ValueError("bad signature")
     chain, _ = build(verifier=fail)
-    with pytest.raises(AuthorizationRequired, match="verification failed"):
+    with testkit.raises(AuthorizationRequired, match="verification failed"):
         chain.run(ChainRequest("r3", "owner", "prompt"))
 
 
@@ -101,7 +100,7 @@ def test_release_gate_failure_blocks_output():
     def fail(_claims, _req, _output, _digest):
         raise PermissionError("release denied")
     chain, _ = build(release=fail)
-    with pytest.raises(EvidenceWriteError, match="post-judge release gate"):
+    with testkit.raises(EvidenceWriteError, match="post-judge release gate"):
         chain.run(ChainRequest("r6", "owner", "prompt"))
 
 
@@ -110,5 +109,5 @@ def test_evidence_sink_failure_blocks_output():
         raise OSError("disk full")
     chain, _ = build(evidence=[])
     chain._evidence = fail
-    with pytest.raises(EvidenceWriteError, match="evidence write failed"):
+    with testkit.raises(EvidenceWriteError, match="evidence write failed"):
         chain.run(ChainRequest("r7", "owner", "prompt"))
