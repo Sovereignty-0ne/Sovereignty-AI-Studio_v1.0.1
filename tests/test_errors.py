@@ -3,8 +3,7 @@ Tests for error handling module.
 """
 
 import asyncio
-import pytest
-
+from scripts.native_testkit import testkit
 from errors.exceptions import (
     SovereigntyError,
     BridgeError,
@@ -69,7 +68,7 @@ class TestErrorHandler:
 class TestRetryHandler:
     """Test retry handler."""
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_retry_success(self):
         handler = RetryHandler(max_retries=3)
         call_count = 0
@@ -85,21 +84,21 @@ class TestRetryHandler:
         assert result == "success"
         assert call_count == 3
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_retry_failure(self):
         handler = RetryHandler(max_retries=2, base_delay=0.01)
 
         async def always_fails():
             raise Exception("permanent error")
 
-        with pytest.raises(Exception, match="permanent error"):
+        with testkit.raises(Exception, match="permanent error"):
             await handler.execute(always_fails, context="test")
 
 
 class TestFallbackHandler:
     """Test fallback handler."""
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_fallback_value(self):
         handler = FallbackHandler(fallback="default")
 
@@ -109,7 +108,7 @@ class TestFallbackHandler:
         result = await handler.execute(failing_function, context="test")
         assert result == "default"
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_fallback_function(self):
         handler = FallbackHandler(fallback=lambda: "computed default")
 
@@ -123,7 +122,7 @@ class TestFallbackHandler:
 class TestCircuitBreaker:
     """Test circuit breaker."""
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_circuit_breaker_open(self):
         breaker = CircuitBreaker(failure_threshold=3, recovery_timeout=1.0)
 
@@ -132,7 +131,7 @@ class TestCircuitBreaker:
 
         # Trigger failures to open circuit
         for _ in range(3):
-            with pytest.raises(Exception):
+            with testkit.raises(Exception):
                 await breaker.execute(failing_function)
 
         # Circuit should be open now
@@ -141,10 +140,10 @@ class TestCircuitBreaker:
         # Next call should fail fast
         from errors.exceptions import TimeoutError
 
-        with pytest.raises(TimeoutError):
+        with testkit.raises(TimeoutError):
             await breaker.execute(failing_function)
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_circuit_breaker_recovery(self):
         breaker = CircuitBreaker(failure_threshold=2, recovery_timeout=0.1)
 
@@ -159,7 +158,7 @@ class TestCircuitBreaker:
 
         # Trigger failures
         for _ in range(2):
-            with pytest.raises(Exception):
+            with testkit.raises(Exception):
                 await breaker.execute(recovering_function)
 
         # Wait for recovery timeout
@@ -174,7 +173,7 @@ class TestCircuitBreaker:
 class TestDecorators:
     """Test error handling decorators."""
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_retry_decorator(self):
         call_count = 0
 
@@ -190,7 +189,7 @@ class TestDecorators:
         assert result == "success"
         assert call_count == 3
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_fallback_decorator(self):
         @fallback_on_error(fallback="default value")
         async def failing_function():
@@ -199,7 +198,7 @@ class TestDecorators:
         result = await failing_function()
         assert result == "default value"
 
-    @pytest.mark.asyncio
+    @testkit.mark.asyncio
     async def test_handle_errors_decorator(self):
         @handle_errors(retry=True, max_retries=2, fallback="fallback", reraise=False)
         async def failing_function():
@@ -210,4 +209,4 @@ class TestDecorators:
 
 
 if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
+    testkit.main([__file__, "-v"])
