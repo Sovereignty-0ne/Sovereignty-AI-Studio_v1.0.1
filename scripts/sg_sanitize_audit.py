@@ -135,7 +135,7 @@ def scan_findings(path: Path) -> List[Dict[str, str]]:
         return []
     text = read_text(path)
     if path.suffix.lower() in {".md", ".txt", ".mmd"}:
-        header = "\\n".join(text.splitlines()[:12])
+        header = "\n".join(text.splitlines()[:12])
         if re.search(r"legacy|archived|archive-only|historical|not active runtime|owner-denied", header, re.IGNORECASE):
             return []
     haystack = text + "\n" + r
