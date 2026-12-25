@@ -1,8 +1,7 @@
 import asyncio
 
 from sovereign import init_sovereign, sovereign
-import pytest
-
+from scripts.native_testkit import testkit
 from sovereign.pqc_signatures import MLDSASigner, PQCUnavailableError
 
 
@@ -25,7 +24,7 @@ def test_mldsasigner_roundtrip():
     try:
         signature = signer.sign(b"sovereign-ci")
     except PQCUnavailableError:
-        with pytest.raises(PQCUnavailableError):
+        with testkit.raises(PQCUnavailableError):
             signer.verify(b"sovereign-ci", b"not-a-signature")
     else:
         assert signer.verify(b"sovereign-ci", signature) is True
