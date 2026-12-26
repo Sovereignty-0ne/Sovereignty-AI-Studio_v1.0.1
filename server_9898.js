@@ -47,6 +47,7 @@ function safeStaticFile(root, pathname) {
   if (decoded.includes('\0') || decoded.includes('\\')) return null;
   const segments = decoded.split('/').filter(Boolean);
   if (segments.some(segment => segment.startsWith('.') || BLOCKED_ROOTS.has(segment))) return null;
+  if (segments[0] === 'registry' && segments[1] === 'catalog') return null;
   const relative = segments.length ? segments.join(path.sep) : 'DevAssist420SGHv119.html';
   const candidate = path.resolve(root, relative);
   if (candidate !== root && !candidate.startsWith(root + path.sep)) return null;
@@ -181,6 +182,35 @@ function createDashboardServer(options = {}) {
           data: event.data
         }) });
       }).catch(error => json(res, 400, { state: 'DENY', reason: error.message }));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/registry/api/catalog') {
+      const registryFile = path.join(root, 'registry', 'catalog', 'repositories.json');
+      fs.realpath(registryFile, (realError, realFile) => {
+        const relative = realError ? '..' : path.relative(realRoot, realFile);
+        if (realError || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+          json(res, 503, { state: 'UNAVAILABLE', reason: 'REGISTRY_CATALOG_UNAVAILABLE' });
+          return;
+        }
+        fs.readFile(realFile, 'utf8', (readError, raw) => {
+          if (readError) {
+            json(res, 503, { state: 'UNAVAILABLE', reason: 'REGISTRY_CATALOG_UNAVAILABLE' });
+            return;
+          }
+          try {
+            const catalog = JSON.parse(raw);
+            if (catalog.contract !== 'SOVEREIGNTY_REPOSITORY_REGISTRY/1.0' ||
+                !Array.isArray(catalog.repositories) ||
+                catalog.discovery?.remote_refresh !== 'NOT_CONNECTED') {
+              json(res, 503, { state: 'UNAVAILABLE', reason: 'REGISTRY_CONTRACT_INVALID' });
+              return;
+            }
+            json(res, 200, catalog);
+          } catch {
+            json(res, 503, { state: 'UNAVAILABLE', reason: 'REGISTRY_CATALOG_INVALID_JSON' });
+          }
+        });
+      });
       return;
     }
     if (proxyApi(req, res)) return;
