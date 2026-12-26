@@ -9,8 +9,12 @@
     return item;
   }
   function linkFor(repo) {
+    const identity = String(repo.repository || '').split('/');
+    if (identity.length !== 2 || identity.some(part => !/^[A-Za-z0-9_.-]+$/.test(part))) {
+      return node('span', repo.repository || 'Unknown repository');
+    }
     const a = node('a', repo.repository);
-    a.href = repo.source_url;
+    a.href = 'https://github.com/' + encodeURIComponent(identity[0]) + '/' + encodeURIComponent(identity[1]);
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     return a;
