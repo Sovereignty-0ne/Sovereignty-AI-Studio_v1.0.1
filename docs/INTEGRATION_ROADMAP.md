@@ -78,6 +78,19 @@ Current source evidence identifies these defects or missing connections:
 
 **Exit evidence:** signed inventory, duplicate report, unresolved-conflict register and approved retention/deletion decisions.
 
+
+### Repository Registry + Operational Dashboard
+
+**State: IMPLEMENTED ON FEATURE BRANCH; RUNTIME AND CI VERIFICATION PENDING**
+
+- Added a source-stamped inventory snapshot from the connected AppelJr account and Sovereignty-0ne organization repository listings.
+- Added current-owner classification, existing integration-role mapping, category filters, and same-name cross-scope candidate relationships.
+- Added a loopback read-only catalog endpoint and a plain HTML/CSS/JavaScript dashboard; no React or new package dependency.
+- Fork parent/source, license, dependency edges, and local checkout state remain explicitly UNKNOWN / NOT_INSPECTED / NOT_MAPPED / NOT_OBSERVED because the discovery response did not provide that evidence and the dashboard process has no authorized GitHub connector.
+- Remote refresh remains NOT_CONNECTED; the dashboard does not pretend a static snapshot is live.
+
+**Exit evidence still required:** repository-detail metadata for fork/upstream provenance; dependency and license inspection; authorized local checkout inventory; execution of the new dashboard tests and the full repository CI; device verification on the iPhone runtime.
+
 ## M5 — Interactive live verification and release
 
 **State: HARNESS IMPLEMENTED; DEVICE EXECUTION PENDING**
