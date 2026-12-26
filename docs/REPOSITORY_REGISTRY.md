@@ -11,7 +11,7 @@
 
 ## Evidence boundaries
 
-The captured listing returned 57 AppelJr-account repositories and 54 Sovereignty-0ne organization repositories at capture time. The catalog is a snapshot, not a live GitHub query. The connected GitHub tool is not exposed to the dashboard process; remote refresh is therefore `NOT_CONNECTED`, not simulated.
+The captured listing returned 70 AppelJr-account repositories and 54 Sovereignty-0ne organization repositories at capture time. The catalog is a snapshot, not a live GitHub query. The connected GitHub tool is not exposed to the dashboard process; remote refresh is therefore `NOT_CONNECTED`, not simulated.
 
 The listing response did not provide fork/parent/source metadata, license data, dependencies, or local checkout state. These fields remain `UNKNOWN`, `NOT_INSPECTED`, `NOT_MAPPED`, or `NOT_OBSERVED`. Current owner scope is not proof of original authorship or non-fork status. A repository name collision across owners is shown as a candidate relationship only, never asserted as a fork.
 
