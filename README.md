@@ -156,6 +156,8 @@ The `ios/Sources/SovereigntyGuard` package exposes a refreshable Apple-platform 
 **Verification status (2026-12-29):**
 - Swift 6.2 syntax parse: PASS.
 - Capability report smoke test and JSON round-trip: PASS on the Linux validation host.
-- iOS Simulator package CI: PENDING.
+- First iOS Simulator CI attempt: FAIL; Xcode 26.6 found a Swift 6 actor-isolation error in the existing `DiamondAccelerationTests.swift` assertion (`await` inside XCTest's non-concurrent autoclosure).
+- Repair committed: await the actor value into a local variable before passing it to `XCTAssertEqual`.
+- iOS Simulator CI after repair: NOT_YET_RUN.
 - Physical iPhone bridge and hardware verification: NOT_RUN.
 - Base branch, device state, SCAR ledger, and deployment: unchanged.
