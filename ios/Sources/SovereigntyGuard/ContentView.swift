@@ -12,6 +12,7 @@ import Combine
 
 public struct ContentView: View {
     @State private var connectionState: CSMConnectionState = .offline
+    @State private var capabilityReport = ApplePlatformCapabilityDiscovery.current()
     @State private var isConnecting = false
     @State private var voiceStatus = "Voice commands are off"
     @State private var voiceIsListening = false
@@ -47,6 +48,15 @@ public struct ContentView: View {
                 Text(connectionState.detailText)
                     .font(.footnote)
                     .multilineTextAlignment(.center)
+
+                Button("Refresh Device Capabilities") {
+                    capabilityReport = ApplePlatformCapabilityDiscovery.current()
+                }
+                .buttonStyle(.bordered)
+
+                Text(capabilityReport.summaryText)
+                    .font(.caption2.monospaced())
+                    .multilineTextAlignment(.leading)
 
                 Button(voiceIsListening ? "Stop Local Voice Commands" : "Start Local Voice Commands") {
                     if voiceIsListening {
