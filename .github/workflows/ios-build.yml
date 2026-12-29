@@ -12,9 +12,9 @@ permissions:
 
 jobs:
   package-validation:
-    name: iOS package validation
+    name: iOS Simulator package validation
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository at exact commit
         env:
@@ -36,8 +36,19 @@ jobs:
             xcrun swiftc -parse "$file"
           done < <(find ios -type f -name '*.swift' -print0)
 
-      - name: Resolve iOS package
-        run: swift package --package-path ios resolve
+      - name: Inspect package schemes
+        working-directory: ios
+        run: xcodebuild -list
 
-      - name: Run iOS package tests
-        run: swift test --package-path ios
+      - name: Resolve package dependencies
+        working-directory: ios
+        run: xcodebuild -resolvePackageDependencies -scheme SovereigntyGuard
+
+      - name: Run iOS Simulator package tests
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -scheme SovereigntyGuard \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -derivedDataPath "$RUNNER_TEMP/SovereigntyGuardDerivedData" \
+            test
