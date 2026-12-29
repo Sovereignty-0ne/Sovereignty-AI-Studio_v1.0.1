@@ -11,7 +11,8 @@ import CryptoKit
 import Combine
 
 public struct ContentView: View {
-    @State private var chainStatus = "🔴 OFFLINE"
+    @State private var connectionState: CSMConnectionState = .offline
+    @State private var isConnecting = false
     @State private var voiceStatus = "Voice commands are off"
     @State private var voiceIsListening = false
 
@@ -25,14 +26,15 @@ public struct ContentView: View {
                     .foregroundColor(.primary)
 
                 Circle()
-                    .fill(chainStatus == "🟢 LIVE" ? .green : .red)
+                    .fill(connectionState.isLive ? .green : (isConnecting ? .orange : .red))
                     .frame(width: 60, height: 60)
-                    .overlay(Text(chainStatus).bold())
+                    .overlay(Text(connectionState.displayText).bold())
 
-                Button("Connect to CSM") {
-                    verifyAndConnect()
+                Button(isConnecting ? "Connecting…" : "Connect to CSM") {
+                    connectToCSM()
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(isConnecting)
 
                 Button("ARM HONEYPOT") {
                     armHoney()
@@ -40,7 +42,11 @@ public struct ContentView: View {
                 .buttonStyle(.bordered)
                 .tint(.red)
                 .foregroundColor(.white)
-                .disabled(chainStatus != "🟢 LIVE")
+                .disabled(!connectionState.canArmHoneypot)
+
+                Text(connectionState.detailText)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
 
                 Button(voiceIsListening ? "Stop Local Voice Commands" : "Start Local Voice Commands") {
                     if voiceIsListening {
@@ -64,9 +70,6 @@ public struct ContentView: View {
                     .multilineTextAlignment(.center)
             }
             .navigationTitle("Sovereignty Guard")
-            .onAppear {
-                chainStatus = verifyHardware() ? "🟢 LIVE" : "🔴 OFFLINE"
-            }
             .onReceive(NotificationCenter.default.publisher(
                 for: VoiceCommandIntegrity.listeningStateDidChange,
                 object: VoiceCommandIntegrity.shared
@@ -79,39 +82,28 @@ public struct ContentView: View {
             }
         }
     }
-}
 
-func verifyHardware() -> Bool {
-    #if canImport(UIKit)
-    let devId = UIDevice.current.identifierForVendor?.uuidString ?? ""
-    #else
-    let devId = ""
-    #endif
-    let now = Date().timeIntervalSinceReferenceDate
-    let drift = (now.truncatingRemainder(dividingBy: 1)) * 1000
-    return drift <= 0.252 && devId.prefix(8) == "real-id-"
-}
+    /// A live state requires successful responses from both bridge endpoints.
+    /// Device identity or timing heuristics are not treated as hardware attestation.
+    @MainActor
+    private func connectToCSM() {
+        guard !isConnecting else { return }
+        isConnecting = true
+        connectionState = .connecting
 
-func verifyAndConnect() {
-    guard verifyHardware() else {
-        #if canImport(UIKit)
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-        #endif
-        return
-    }
-    connectToCSM()
-}
-
-func connectToCSM() {
-    Task {
-        do {
-            let healthy = try await SovereigntyAPIClient.shared.healthCheck()
-            if healthy {
-                let status = try await SovereigntyAPIClient.shared.mobileStatus()
-                print("[CSM] Connected — service: \(status["service"] ?? "unknown")")
+        Task { @MainActor in
+            defer { isConnecting = false }
+            do {
+                let client = SovereigntyAPIClient.shared
+                guard try await client.healthCheck() else {
+                    connectionState = .offline
+                    return
+                }
+                _ = try await client.mobileStatus()
+                connectionState = .live
+            } catch {
+                connectionState = .failed(error.localizedDescription)
             }
-        } catch {
-            print("[CSM] Connection failed: \(error)")
         }
     }
 }
