@@ -5,7 +5,7 @@ final class ApplePlatformCapabilityTests: XCTestCase {
     func testReportContainsAllSevenApplePlatformRepositories() {
         let report = ApplePlatformCapabilityDiscovery.current()
         let expected: Set<String> = [
-            "coreai-models", "swift-system", "swift-tls",
+            "coreai-models-package", "swift-system", "swift-tls",
             "python-apple-fm-sdk", "metal-cpp", "pkl", "embedding-atlas",
         ]
         let actual = Set(report.capabilities.map(\.id))
