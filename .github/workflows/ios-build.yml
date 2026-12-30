@@ -49,6 +49,6 @@ jobs:
         run: |
           xcodebuild \
             -scheme SovereigntyGuard \
-            -destination 'platform=iOS ,name=iPhone 17 Pro max' \
+            -destination 'platform=iOS ,name=iPhone 17 Pro' \
             -derivedDataPath "$RUNNER_TEMP/SovereigntyGuardDerivedData" \
             test
