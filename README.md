@@ -82,6 +82,10 @@ DevAssist420SGHv119.html
 
 Compatibility launchers remain aliases; they are not additional runtime owners. Historical servers, alternate dashboards, security experiments, and deployment examples must be explicitly classified before they are wired into the canonical path.
 
+## Repository registry dashboard
+
+Open `http://127.0.0.1:9898/repository-registry.html` while the canonical dashboard server is running. The view uses the captured repository catalog and labels remote refresh and local checkout discovery honestly; see [Repository Registry](docs/REPOSITORY_REGISTRY.md).
+
 ## What is included
 
 - **KODER dashboard:** a plain HTML, CSS, and JavaScript control surface.

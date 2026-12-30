@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<title>Sovereignty · Repository Registry</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111a2a;--line:#263650;--muted:#9aa9bd;--text:#edf3fb;--accent:#78b9ff;--warn:#ffd27a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:1200px;margin:auto;padding:22px 0 48px}h1{font-size:clamp(24px,5vw,36px);margin:0 0 4px}h2{font-size:18px;margin:0 0 12px}.muted{color:var(--muted)}.status{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px;margin:16px 0}
+.status strong{color:var(--warn)}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:25px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;margin:16px 0}input,select{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:#0d1523;color:var(--text);padding:10px;font:inherit}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px}table{width:100%;border-collapse:collapse;min-width:800px}th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}tr:last-child td{border-bottom:0}a{color:var(--accent);text-decoration:none}a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:12px;white-space:nowrap}.unresolved{color:var(--warn)}.empty{padding:24px;text-align:center;color:var(--muted)}.foot{margin-top:18px;font-size:13px;color:var(--muted)}
+@media(max-width:680px){.filters{grid-template-columns:1fr}main{padding-top:14px}}
+</style>
+<script src="/registry/repository-registry.js" defer></script>
+</head>
+<body><main>
+<header><div class="muted">SOVEREIGNTY AI · GOVERNED INVENTORY</div><h1>Repository Registry</h1><p class="muted">Ownership, provenance, capabilities and integration status. This dashboard is a projection, never an authorization source.</p></header>
+<section id="source-status" class="status" aria-live="polite">Loading repository registry…</section>
+<section id="stats" class="stats" aria-label="Registry summary"></section>
+<section class="status"><h2>Repository relationships</h2><div id="relationships" class="muted">Relationship evidence will appear after loading.</div></section>
+<section><h2>Repository inventory</h2><div class="filters">
+<label>Search repositories<input id="search" type="search" placeholder="Name, owner, capability…"></label>
+<label>Ownership<select id="ownership"><option value="ALL">All ownership classes</option><option value="ACCOUNT_OWNED_CURRENT_OWNER">AppelJr account</option><option value="ORGANIZATION_OWNED">Sovereignty-0ne organization</option></select></label>
+<label>Category<select id="category"><option value="ALL">All categories</option></select></label>
+</div>
+<div class="table-wrap"><table><thead><tr><th>Repository</th><th>Ownership</th><th>Category / capability</th><th>Fork / upstream</th><th>Integration</th><th>Checkout</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table></div>
+</section>
+<p class="foot">Source snapshot: connected GitHub account and organization listings. Fork parent, license, dependencies and local checkout are deliberately unresolved until directly observed. No repository code is executed by this view.</p>
+</main></body></html>

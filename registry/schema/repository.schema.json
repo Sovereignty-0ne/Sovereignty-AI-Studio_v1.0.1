@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sovereignty-one.local/registry/schema/repository.schema.json",
+  "title": "Sovereignty Repository Registry Snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract",
+    "generated_at",
+    "discovery",
+    "classification_policy",
+    "repositories"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "contract": {
+      "const": "SOVEREIGNTY_REPOSITORY_REGISTRY/1.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "discovery": {
+      "type": "object",
+      "required": [
+        "status",
+        "sources",
+        "unique_repository_count",
+        "remote_refresh",
+        "local_checkout_scan"
+      ],
+      "properties": {
+        "status": {
+          "const": "SNAPSHOT_CAPTURED"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "account_repository_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "organization_repository_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unique_repository_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remote_refresh": {
+          "const": "NOT_CONNECTED"
+        },
+        "remote_refresh_reason": {
+          "type": "string"
+        },
+        "local_checkout_scan": {
+          "const": "NOT_OBSERVED"
+        }
+      },
+      "additionalProperties": true
+    },
+    "classification_policy": {
+      "type": "object"
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "repository",
+          "owner",
+          "owner_scope",
+          "ownership_class",
+          "ownership_evidence",
+          "fork_status",
+          "fork_metadata_status",
+          "category",
+          "category_status",
+          "local_checkout_status",
+          "source_url",
+          "captured_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "owner_scope": {
+            "enum": [
+              "ACCOUNT",
+              "ORGANIZATION"
+            ]
+          },
+          "ownership_class": {
+            "enum": [
+              "ACCOUNT_OWNED_CURRENT_OWNER",
+              "ORGANIZATION_OWNED"
+            ]
+          },
+          "ownership_evidence": {
+            "type": "string"
+          },
+          "default_branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "fork_status": {
+            "const": "UNKNOWN"
+          },
+          "parent_repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fork_metadata_status": {
+            "const": "NOT_RETURNED_BY_REPOSITORY_LISTING"
+          },
+          "category": {
+            "type": "string"
+          },
+          "category_status": {
+            "type": "string"
+          },
+          "capability_role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capability_description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_status": {
+            "type": "string"
+          },
+          "test_status": {
+            "type": "string"
+          },
+          "contract_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependency_status": {
+            "type": "string"
+          },
+          "local_checkout_status": {
+            "const": "NOT_OBSERVED"
+          },
+          "license_status": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_snapshot": {
+            "type": "string"
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
