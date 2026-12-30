@@ -12,11 +12,11 @@ permissions:
 
 jobs:
   package-validation:
-    name: iOS Simulator package validation
+    name: iOS package validation
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout repository at exact commit
+      - name: Checkout repository at commit
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -44,11 +44,11 @@ jobs:
         working-directory: ios
         run: xcodebuild -resolvePackageDependencies -scheme SovereigntyGuard
 
-      - name: Run iOS Simulator package tests
+      - name: Run iOS package tests
         working-directory: ios
         run: |
           xcodebuild \
             -scheme SovereigntyGuard \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'platform=iOS ,name=iPhone 17 Pro max' \
             -derivedDataPath "$RUNNER_TEMP/SovereigntyGuardDerivedData" \
             test
