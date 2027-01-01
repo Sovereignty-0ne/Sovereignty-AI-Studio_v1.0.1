@@ -145,3 +145,23 @@ The separate TPM device-attestation verifier is now public-key-only and uses the
 ## CI Evidence
 
 See [CI Evidence](docs/CI_EVIDENCE.md) for the exact main-branch failures, false-positive workflow behavior, and remediation-PR run states. A green workflow is not treated as a pass for capabilities it does not execute.
+
+
+## iOS Apple capability discovery and CSM health gate
+
+The `ios/Sources/SovereigntyGuard` package exposes a refreshable Apple-platform capability report and a fail-closed connection state for the local Sovereignty bridge.
+
+- CSM status becomes `LIVE` only after both `/health` and `/api/v1/mobile/status` return successfully.
+- Honeypot arming remains disabled until that connection check succeeds.
+- The capability report separates runtime hardware visibility (Metal device), SDK/framework presence, OS availability, linked Swift packages, external components, and platform-inapplicable capabilities.
+- Core AI framework presence does not prove a model is installed or inference has run. Metal availability does not prove Neural Engine selection. Kernel-extension loading is explicitly not applicable to third-party iOS apps.
+- The inventory identifies the seven Apple-platform repositories: `coreai-models`, `swift-system`, `swift-tls`, `python-apple-fm-sdk`, `metal-cpp`, `pkl`, and `embedding-atlas`.
+
+**Verification status (2026-12-29):**
+- Swift 6.2 syntax parse: PASS.
+- Capability report smoke test and JSON round-trip: PASS on the Linux validation host.
+- First iOS Simulator CI attempt: FAIL; Xcode 26.6 found a Swift 6 actor-isolation error in the existing `DiamondAccelerationTests.swift` assertion (`await` inside XCTest's non-concurrent autoclosure).
+- Repair committed: await the actor value into a local variable before passing it to `XCTAssertEqual`.
+- iOS Simulator CI after repair: NOT_YET_RUN.
+- Physical iPhone bridge and hardware verification: NOT_RUN.
+- Base branch, device state, SCAR ledger, and deployment: unchanged.
